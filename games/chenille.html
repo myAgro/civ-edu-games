@@ -1,0 +1,1358 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chenille Alerte !</title>
+<style>
+  :root{
+    --green:#2E7D32; --green-d:#1B5E20; --soil:#4E342E; --soil-l:#6D4C41;
+    --sky:#B3E5FC; --sun:#FFB300; --danger:#C62828; --gold:#FFD54F;
+    --ochre:#C9922B; --ochre-l:#D9A94A;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;width:100%;overflow:hidden;background:#2b1a12;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    user-select:none;-webkit-user-select:none;}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#2b1a12;}
+  /* Logical 360x640 stage, scaled by JS transform */
+  #stage{position:relative;width:360px;height:640px;background:var(--sky);
+    overflow:hidden;transform-origin:center center;touch-action:none;
+    box-shadow:0 0 40px rgba(0,0,0,.5);}
+  .band{position:absolute;left:0;width:100%;}
+
+  /* Header */
+  #hdr{top:0;height:52px;background:var(--green);display:flex;align-items:center;
+    padding:0 12px;z-index:60;color:#fff;}
+  #hdr .title{font-size:19px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:7px;}
+  #hdr .spacer{flex:1;}
+  .rbtn{width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.18);
+    color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .rbtn:active{background:rgba(255,255,255,.34);}
+
+  /* Sky area below header */
+  #skyband{top:52px;height:96px;background:linear-gradient(#cdeeff,#e9f6ea);overflow:hidden;z-index:5;}
+  #sun{position:absolute;left:40px;top:20px;width:46px;height:46px;border-radius:50%;
+    background:radial-gradient(circle at 40% 40%,#fff3c4,var(--sun));box-shadow:0 0 22px rgba(255,179,0,.7);}
+  /* HUD: threat gauge + score */
+  #hud{position:absolute;top:52px;left:0;width:100%;height:96px;z-index:20;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px 14px;}
+  #waveLabel{font-size:13px;font-weight:700;color:var(--green-d);letter-spacing:1px;}
+  #gaugeWrap{width:100%;max-width:300px;height:30px;background:rgba(255,255,255,.65);
+    border-radius:16px;position:relative;display:flex;align-items:center;padding:4px;gap:2px;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.15);border:2px solid rgba(255,255,255,.8);}
+  .pip{flex:1;height:100%;border-radius:4px;background:rgba(78,52,46,.15);transition:background .15s;}
+  .pip.on{background:var(--danger);}
+  #gaugeNum{position:absolute;right:-6px;top:-20px;font-size:15px;font-weight:900;color:var(--danger);
+    background:#fff;border-radius:10px;padding:0 6px;box-shadow:0 1px 3px rgba(0,0,0,.2);}
+  #scoreRow{position:absolute;top:56px;right:12px;z-index:30;display:flex;align-items:center;gap:4px;
+    background:rgba(255,255,255,.72);border-radius:14px;padding:3px 9px;font-weight:800;color:var(--green-d);font-size:15px;}
+
+  /* Field */
+  #field{top:148px;height:492px;background:
+    linear-gradient(#caa15a 0%,#b8853f 45%,#8a5f30 100%);
+    overflow:hidden;z-index:10;}
+  #fieldFx{position:absolute;inset:0;pointer-events:none;z-index:40;}
+
+  /* plant sprite: only the whorl area is tappable, so neighbors can't steal taps */
+  .plant{position:absolute;width:150px;height:150px;transform:translate(-50%,-50%);
+    will-change:transform;pointer-events:none;}
+  .plant svg{width:100%;height:100%;overflow:visible;display:block;}
+  .plant .whorl-hit{cursor:pointer;pointer-events:auto;}
+
+  /* bug sprite */
+  .bug{position:absolute;width:52px;height:52px;transform:translate(-50%,-50%);
+    will-change:transform;z-index:15;}
+  .bug svg{width:100%;height:100%;display:block;overflow:visible;}
+  .friend{z-index:14;}
+
+  /* particles */
+  .particle{position:absolute;width:8px;height:8px;border-radius:50%;pointer-events:none;
+    will-change:transform,opacity;z-index:45;}
+  .float{position:absolute;font-size:18px;font-weight:900;color:#fff;pointer-events:none;
+    text-shadow:0 1px 3px rgba(0,0,0,.4);z-index:46;will-change:transform,opacity;}
+
+  /* ghost hand (above overlays so button hints are visible, below end screen) */
+  #ghost{position:absolute;font-size:44px;z-index:88;pointer-events:none;opacity:0;
+    filter:drop-shadow(0 2px 4px rgba(0,0,0,.4));transition:opacity .3s;transform:translate(-50%,-50%);}
+  @keyframes ghostpulse{0%,100%{transform:translate(-50%,-50%) scale(1);}50%{transform:translate(-50%,-50%) scale(1.18);}}
+
+  /* red flash edge */
+  #edgeflash{position:absolute;inset:0;z-index:55;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(198,40,40,0);
+    transition:box-shadow .18s;}
+  #edgeflash.hit{box-shadow:inset 0 0 40px 14px rgba(198,40,40,.85);}
+
+  /* Overlays (start, threshold, end) */
+  .overlay{position:absolute;inset:0;z-index:80;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;padding:22px;
+    background:rgba(43,26,18,.86);color:#fff;gap:18px;}
+  .overlay.hidden{display:none;}
+  /* end screen always stacks above everything (ghost 88, toast 85, hdr 60) */
+  #ovEnd{z-index:95;background:rgba(43,26,18,.94);}
+  .big-btn{min-width:200px;min-height:60px;border:none;border-radius:14px;background:var(--green);
+    color:#fff;font-size:20px;font-weight:800;cursor:pointer;display:flex;align-items:center;
+    justify-content:center;gap:10px;box-shadow:0 4px 0 var(--green-d);}
+  .big-btn:active{transform:translateY(2px);box-shadow:0 2px 0 var(--green-d);}
+  .rule-phrase{font-size:17px;font-weight:700;line-height:1.35;max-width:290px;}
+  .stars{font-size:40px;letter-spacing:6px;height:48px;}
+  .titlelogo{font-size:52px;}
+
+  /* end-screen pictorial recap of the two rules (readable without text) */
+  #endRecap{display:flex;gap:8px;justify-content:center;}
+  .recapItem{display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:10px;
+    padding:6px 8px;min-width:84px;font-size:13px;font-weight:800;}
+  .recapItem .ric{font-size:20px;line-height:1.2;}
+  .recapItem.ok{background:rgba(46,125,50,.55);border:2px solid #66BB6A;}
+  .recapItem.no{background:rgba(198,40,40,.4);border:2px solid #E57373;}
+  .recapItem.no .ric{position:relative;}
+  .recapItem.no .ric::after{content:'✘';position:absolute;left:50%;top:50%;
+    transform:translate(-50%,-55%);color:#FF5252;font-size:28px;font-weight:900;
+    text-shadow:0 0 3px #000;}
+
+  /* Threshold overlay pieces */
+  #thGrid{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;width:210px;margin:0 auto;}
+  .thcell{width:100%;aspect-ratio:1;border-radius:2px;background:#66BB6A;}
+  .thcell.dmg{background:var(--gold);}
+  #thGaugeWrap{width:250px;height:26px;background:#fff;border-radius:13px;position:relative;overflow:visible;margin-top:6px;}
+  #thGaugeFill{height:100%;border-radius:13px;background:var(--danger);width:0%;transition:width .8s ease-out;}
+  /* bar spans 0..40; the 15 mark sits at 15/40 = 37.5% so needle and mark agree */
+  #thMark{position:absolute;top:-6px;bottom:-6px;left:37.5%;width:3px;background:#111;border-radius:2px;}
+  #thMarkLbl{position:absolute;top:-26px;left:37.5%;transform:translateX(-50%);font-size:16px;font-weight:900;color:#111;background:var(--gold);border-radius:9px;padding:0 6px;}
+  #thNeedle{position:absolute;top:-14px;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:16px solid #111;left:0%;transform:translateX(-50%);transition:left .9s ease-out;}
+
+  /* sun-time choice */
+  #timeChoice{display:flex;gap:14px;}
+  .timeBtn{width:88px;height:88px;border-radius:14px;border:3px solid rgba(255,255,255,.35);
+    background:rgba(255,255,255,.08);display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:2px;cursor:pointer;color:#fff;}
+  .timeBtn:active{transform:scale(.95);}
+  .timeBtn .arc{font-size:30px;}
+  .timeBtn .lbl{font-size:13px;font-weight:700;}
+  .timeBtn.bad{opacity:.85;}
+
+  /* decision buttons row — didactic: pictogram + mini-gauge zone, no padlocks */
+  #decisionRow{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;}
+  .decBtn{position:relative;min-width:128px;min-height:100px;border:none;border-radius:14px;font-size:16px;font-weight:800;
+    cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#fff;
+    padding:10px 12px;}
+  .decBtn .ic{font-size:26px;line-height:1;height:36px;display:flex;align-items:center;justify-content:center;}
+  .decBtn .ic svg{width:36px;height:36px;display:block;overflow:visible;}
+  .decBtn.spray{background:var(--sun);color:#4E342E;box-shadow:0 4px 0 #c98a00;}
+  .decBtn.nospray{background:var(--green);box-shadow:0 4px 0 var(--green-d);}
+  .decBtn:active{transform:translateY(2px);}
+  .decBtn .mini{width:100px;height:10px;border-radius:5px;background:rgba(0,0,0,.22);position:relative;display:block;margin-top:2px;}
+  .decBtn .mini .zone{position:absolute;top:0;bottom:0;border-radius:5px;}
+  .decBtn .mini .mk{position:absolute;top:-3px;bottom:-3px;left:37.5%;width:2px;background:#111;border-radius:1px;}
+  .decBtn .rng{font-size:13px;font-weight:900;opacity:.95;}
+  .decBtn.halo::after{content:'';position:absolute;inset:-8px;border-radius:20px;border:4px solid #FFF176;
+    pointer-events:none;animation:haloPulse 1s infinite;}
+  @keyframes haloPulse{0%,100%{opacity:.3;}50%{opacity:1;}}
+  .decBtn.dim{opacity:.55;filter:saturate(.6);}
+
+  /* sprayer that follows the finger during the spray moment */
+  .sprayer{position:absolute;width:64px;height:64px;transform:translate(-50%,-60%);
+    z-index:44;pointer-events:none;transition:opacity .2s;}
+  .sprayer svg{width:100%;height:100%;display:block;overflow:visible;}
+
+  /* compact top-band toast: sits just under the header, never over the play area */
+  #toast{position:absolute;top:58px;left:50%;transform:translateX(-50%);z-index:85;
+    background:rgba(27,45,20,.92);color:#fff;font-size:14px;font-weight:800;
+    padding:6px 14px;border-radius:16px;pointer-events:none;opacity:0;transition:opacity .25s;
+    white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.35);}
+  #toast.show{opacity:1;}
+
+  #mute{position:absolute;bottom:8px;left:8px;z-index:65;width:34px;height:34px;border-radius:50%;
+    border:none;background:rgba(0,0,0,.28);color:#fff;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+
+  .heartbreak{position:absolute;font-size:20px;pointer-events:none;z-index:46;will-change:transform,opacity;}
+  @keyframes shake{10%,90%{transform:translate(-1px,0);}20%,80%{transform:translate(2px,0);}
+    30%,50%,70%{transform:translate(-3px,0);}40%,60%{transform:translate(3px,0);}}
+  #stage.shake{animation:shake .3s;}
+</style>
+
+<div id="wrap">
+  <div id="stage">
+    <div id="hdr">
+      <span class="title">🐛 Chenille Alerte !</span>
+      <span class="spacer"></span>
+      <button class="rbtn" id="replayBtn" aria-label="rejouer">↻</button>
+    </div>
+
+    <div id="skyband" class="band"><div id="sun"></div></div>
+
+    <div id="hud">
+      <div id="waveLabel">VAGUE 1</div>
+      <div id="gaugeWrap"><span id="gaugeNum">0</span></div>
+    </div>
+    <div id="scoreRow"><span>🌽</span><span id="scoreVal">0</span></div>
+
+    <div id="field" class="band"><div id="fieldFx"></div></div>
+
+    <div id="ghost">👆</div>
+    <div id="edgeflash"></div>
+    <div id="toast"></div>
+    <button id="mute" aria-label="son">🔊</button>
+
+    <!-- START overlay -->
+    <div class="overlay" id="ovStart">
+      <div class="titlelogo">🌽🐛</div>
+      <div class="rule-phrase">Écrase les chenilles.<br>Épargne les amis. 🐞🐝🕷️</div>
+      <button class="big-btn" id="startBtn">▶ Jouer</button>
+    </div>
+
+    <!-- THRESHOLD overlay -->
+    <div class="overlay hidden" id="ovThresh">
+      <div style="font-size:14px;font-weight:700;opacity:.85;">Plants attaqués / 100</div>
+      <div id="thGrid"></div>
+      <div id="thGaugeWrap">
+        <div id="thGaugeFill"></div>
+        <div id="thMark"></div>
+        <div id="thMarkLbl">15</div>
+        <div id="thNeedle"></div>
+      </div>
+      <div id="thPrompt" style="font-size:15px;font-weight:700;margin-top:6px;"></div>
+      <div id="decisionRow"></div>
+    </div>
+
+    <!-- TIME choice overlay -->
+    <div class="overlay hidden" id="ovTime">
+      <div style="font-size:36px;">💨</div>
+      <div class="rule-phrase">Quand traiter ?</div>
+      <div id="timeChoice"></div>
+    </div>
+
+    <!-- END overlay -->
+    <div class="overlay hidden" id="ovEnd">
+      <div class="stars" id="endStars">⭐</div>
+      <div id="endHarvest" style="font-size:34px;letter-spacing:2px;"></div>
+      <div class="rule-phrase" id="endRule"></div>
+      <div id="endRecap">
+        <div class="recapItem ok"><span class="ric">✋🐛</span><span class="rlb">0–15</span></div>
+        <div class="recapItem ok"><span class="ric">💨🌅🌇</span><span class="rlb">&gt;15</span></div>
+        <div class="recapItem no"><span class="ric">💨☀️</span><span class="rlb">Midi</span></div>
+      </div>
+      <button class="big-btn" id="endReplay">↻ Rejouer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+  // ---------- constants ----------
+  var W=360, H=640;
+  var FIELD_TOP=148, FIELD_H=492;      // field band within stage
+  var THRESHOLD=15;                    // spray only above 15/100
+  var TOTAL_CHECKS=100;                // grid cells on the threshold screen
+  var PLANT_CHECKS=24;                 // 6 plants x 4 waves = real scouting denominator
+
+  // ---------- element refs ----------
+  var stage=document.getElementById('stage');
+  var field=document.getElementById('field');
+  var fieldFx=document.getElementById('fieldFx');
+  var gaugeWrap=document.getElementById('gaugeWrap');
+  var gaugeNum=document.getElementById('gaugeNum');
+  var waveLabel=document.getElementById('waveLabel');
+  var scoreVal=document.getElementById('scoreVal');
+  var ghost=document.getElementById('ghost');
+  var edgeflash=document.getElementById('edgeflash');
+  var sunEl=document.getElementById('sun');
+  var muteBtn=document.getElementById('mute');
+
+  var ovStart=document.getElementById('ovStart');
+  var ovThresh=document.getElementById('ovThresh');
+  var ovTime=document.getElementById('ovTime');
+  var ovEnd=document.getElementById('ovEnd');
+
+  // ---------- top-band toast (one at a time, auto-fades, never blocks taps) ----------
+  var toastEl=document.getElementById('toast');
+  var toastTimer=null;
+  function toast(msg){
+    toastEl.textContent=msg;
+    toastEl.classList.add('show');
+    if(toastTimer) clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){ toastEl.classList.remove('show'); },1600);
+  }
+  function hideToast(){
+    if(toastTimer){ clearTimeout(toastTimer); toastTimer=null; }
+    toastEl.classList.remove('show');
+  }
+
+  // ---------- audio ----------
+  var actx=null, muted=false, masterGain=null;
+  function ensureAudio(){
+    if(actx) return;
+    try{
+      actx=new (window.AudioContext||window.webkitAudioContext)();
+      masterGain=actx.createGain();
+      masterGain.gain.value=muted?0:0.6;
+      masterGain.connect(actx.destination);
+    }catch(e){actx=null;}
+  }
+  function resumeAudio(){ if(actx&&actx.state==='suspended'){actx.resume();} }
+  function tone(freq,dur,type,vol,slideTo){
+    if(!actx||muted) return;
+    var t=actx.currentTime;
+    var o=actx.createOscillator();
+    var g=actx.createGain();
+    o.type=type||'sine';
+    o.frequency.setValueAtTime(freq,t);
+    if(slideTo){ o.frequency.exponentialRampToValueAtTime(Math.max(1,slideTo), t+dur); }
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(vol||0.35, t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g); g.connect(masterGain);
+    o.start(t); o.stop(t+dur+0.02);
+  }
+  function noiseBurst(dur,filterFreq,vol){
+    if(!actx||muted) return;
+    var t=actx.currentTime;
+    var n=Math.floor(actx.sampleRate*dur);
+    var buf=actx.createBuffer(1,n,actx.sampleRate);
+    var d=buf.getChannelData(0);
+    for(var i=0;i<n;i++){ d[i]=(Math.random()*2-1)*(1-i/n); }
+    var src=actx.createBufferSource(); src.buffer=buf;
+    var flt=actx.createBiquadFilter(); flt.type='lowpass'; flt.frequency.value=filterFreq||900;
+    var g=actx.createGain(); g.gain.setValueAtTime(vol||0.4,t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    src.connect(flt); flt.connect(g); g.connect(masterGain);
+    src.start(t); src.stop(t+dur+0.02);
+  }
+  var SFX={
+    crush:function(){ noiseBurst(0.07,1400,0.5); tone(440,0.08,'triangle',0.3,660); },
+    flush:function(){ tone(220,0.09,'square',0.25); },
+    save:function(){ tone(660,0.09,'sine',0.3); setTimeout(function(){tone(880,0.12,'sine',0.3);},70); },
+    spare:function(){ tone(1046,0.18,'sine',0.22); },
+    friendHurt:function(){ tone(150,0.18,'sawtooth',0.35,110); },
+    miss:function(){ tone(392,0.12,'sine',0.28,392); setTimeout(function(){tone(330,0.16,'sine',0.28);},110); },
+    unlock:function(){ tone(600,0.1,'sawtooth',0.3); setTimeout(function(){tone(900,0.12,'sawtooth',0.3);},90); },
+    spray:function(){ noiseBurst(0.4,2200,0.4); },
+    win:function(){ tone(523,0.12,'sine',0.35); setTimeout(function(){tone(659,0.12,'sine',0.35);},110);
+      setTimeout(function(){tone(784,0.2,'sine',0.35);},220); },
+    bad:function(){ tone(160,0.4,'sawtooth',0.35,90); },
+    tom:function(){ tone(120,0.25,'sine',0.4,70); }
+  };
+  muteBtn.addEventListener('click',function(e){
+    e.stopPropagation();
+    muted=!muted;
+    if(masterGain) masterGain.gain.value=muted?0:0.6;
+    muteBtn.textContent=muted?'🔇':'🔊';
+  });
+
+  // ---------- responsive scale ----------
+  function fit(){
+    var vw=window.innerWidth, vh=window.innerHeight;
+    var s=Math.min(vw/W, vh/H);
+    /* #wrap flex-centers the stage; scaling around its center keeps it centered */
+    stage.style.transform='scale('+s+')';
+  }
+  window.addEventListener('resize',fit);
+  fit();
+
+  // ---------- SVG builders ----------
+  function plantSVG(){
+    // top-down whorl: concentric green chevron leaves radiating from center
+    return '<svg viewBox="0 0 100 100">'+
+      '<g class="leaves">'+
+      leaf(0,'#43A047')+leaf(60,'#388E3C')+leaf(120,'#4CAF50')+
+      leaf(180,'#43A047')+leaf(240,'#388E3C')+leaf(300,'#4CAF50')+
+      '</g>'+
+      // whorl center (funnel)
+      '<circle class="whorlCenter" cx="50" cy="50" r="13" fill="#2E5E28"/>'+
+      '<circle class="whorlInner" cx="50" cy="50" r="6" fill="#1B3D18"/>'+
+      // frass dots (hidden by default)
+      '<g class="frass" style="display:none">'+
+        '<circle cx="46" cy="47" r="2.2" fill="#1a1206"/>'+
+        '<circle cx="53" cy="50" r="2.4" fill="#1a1206"/>'+
+        '<circle cx="49" cy="55" r="2" fill="#1a1206"/>'+
+      '</g>'+
+      // holes overlay (hidden)
+      '<g class="holes" style="display:none">'+
+        '<circle cx="30" cy="34" r="4" fill="#8a5f30"/>'+
+        '<circle cx="70" cy="66" r="4" fill="#8a5f30"/>'+
+        '<circle cx="66" cy="30" r="3" fill="#8a5f30"/>'+
+      '</g>'+
+      // tap target: only the whorl area accepts plant taps
+      '<circle class="whorl-hit" cx="50" cy="50" r="26" fill="transparent"/>'+
+      '</svg>';
+  }
+  function leaf(deg,col){
+    return '<path transform="rotate('+deg+' 50 50)" d="M50 50 L40 8 Q50 -2 60 8 Z" fill="'+col+'"/>';
+  }
+  function caterpillarSVG(){
+    return '<svg viewBox="0 0 60 60">'+
+      '<ellipse cx="14" cy="34" rx="9" ry="8" fill="#7CB342"/>'+
+      '<ellipse cx="24" cy="32" rx="9" ry="8.5" fill="#8BC34A"/>'+
+      '<ellipse cx="34" cy="32" rx="9" ry="8.5" fill="#7CB342"/>'+
+      '<ellipse cx="44" cy="33" rx="9" ry="8" fill="#8BC34A"/>'+
+      '<circle cx="49" cy="30" r="2.4" fill="#1b1b1b"/>'+
+      '<circle cx="49" cy="37" r="2.4" fill="#1b1b1b"/>'+
+      '<path d="M8 30 q-4 -4 -1 -8 M8 38 q-4 4 -1 8" stroke="#558B2F" stroke-width="2" fill="none"/>'+
+      '</svg>';
+  }
+  function eggSVG(){
+    return '<svg viewBox="0 0 60 60">'+
+      '<g fill="#D7B98E" stroke="#b89968" stroke-width="0.6">'+
+      '<circle cx="24" cy="26" r="5"/><circle cx="32" cy="24" r="5"/><circle cx="30" cy="32" r="5"/>'+
+      '<circle cx="22" cy="34" r="5"/><circle cx="36" cy="31" r="5"/><circle cx="28" cy="20" r="4.5"/>'+
+      '</g></svg>';
+  }
+  function ladybugSVG(){
+    return '<svg viewBox="0 0 60 60">'+
+      '<ellipse cx="30" cy="32" rx="17" ry="15" fill="#E53935"/>'+
+      '<path d="M30 17 L30 47" stroke="#1b1b1b" stroke-width="2"/>'+
+      '<ellipse cx="30" cy="16" rx="8" ry="7" fill="#1b1b1b"/>'+
+      '<circle cx="22" cy="27" r="2.6" fill="#1b1b1b"/><circle cx="38" cy="27" r="2.6" fill="#1b1b1b"/>'+
+      '<circle cx="22" cy="38" r="2.6" fill="#1b1b1b"/><circle cx="38" cy="38" r="2.6" fill="#1b1b1b"/>'+
+      '<circle cx="26" cy="14" r="1.6" fill="#fff"/><circle cx="34" cy="14" r="1.6" fill="#fff"/>'+
+      '</svg>';
+  }
+  function beeSVG(){
+    return '<svg viewBox="0 0 60 60">'+
+      '<ellipse cx="30" cy="32" rx="14" ry="10" fill="#FFB300"/>'+
+      '<rect x="22" y="24" width="4" height="17" fill="#3b2b00"/>'+
+      '<rect x="30" y="24" width="4" height="17" fill="#3b2b00"/>'+
+      '<ellipse cx="22" cy="22" rx="8" ry="5" fill="#e6f3ff" opacity=".8"/>'+
+      '<ellipse cx="38" cy="22" rx="8" ry="5" fill="#e6f3ff" opacity=".8"/>'+
+      '<circle cx="42" cy="30" r="2" fill="#1b1b1b"/>'+
+      '</svg>';
+  }
+  function spiderSVG(){
+    return '<svg viewBox="0 0 60 60">'+
+      '<g stroke="#4E342E" stroke-width="2.4" fill="none">'+
+      '<path d="M30 30 L14 18 M30 30 L12 28 M30 30 L14 42 M30 30 L18 50"/>'+
+      '<path d="M30 30 L46 18 M30 30 L48 28 M30 30 L46 42 M30 30 L42 50"/>'+
+      '</g>'+
+      '<ellipse cx="30" cy="32" rx="9" ry="10" fill="#5D4037"/>'+
+      '<circle cx="30" cy="24" r="5" fill="#4E342E"/>'+
+      '<circle cx="28" cy="23" r="1.3" fill="#fff"/><circle cx="32" cy="23" r="1.3" fill="#fff"/>'+
+      '</svg>';
+  }
+  function sprayerSVG(){
+    // knapsack sprayer: blue tank, hose, wand, mist puffs
+    return '<svg viewBox="0 0 60 60">'+
+      '<rect x="10" y="20" width="17" height="26" rx="5" fill="#1565C0"/>'+
+      '<rect x="13" y="14" width="7" height="8" rx="2" fill="#0D47A1"/>'+
+      '<path d="M27 30 Q40 32 42 22" stroke="#37474F" stroke-width="3.5" fill="none"/>'+
+      '<rect x="40" y="10" width="4.5" height="14" rx="2" fill="#546E7A"/>'+
+      '<g fill="#81D4FA">'+
+      '<circle cx="46" cy="8" r="2.6"/><circle cx="51" cy="12" r="2.3"/>'+
+      '<circle cx="52" cy="5" r="2"/><circle cx="56" cy="9" r="1.8"/>'+
+      '</g></svg>';
+  }
+  function earSVG(){
+    return '<svg viewBox="0 0 40 60"><ellipse cx="20" cy="34" rx="12" ry="22" fill="#FFD54F"/>'+
+      '<g fill="#F9A825">'+
+      '<circle cx="15" cy="22" r="2"/><circle cx="21" cy="22" r="2"/><circle cx="27" cy="22" r="2"/>'+
+      '<circle cx="15" cy="30" r="2"/><circle cx="21" cy="30" r="2"/><circle cx="27" cy="30" r="2"/>'+
+      '<circle cx="15" cy="38" r="2"/><circle cx="21" cy="38" r="2"/><circle cx="27" cy="38" r="2"/>'+
+      '<circle cx="18" cy="46" r="2"/><circle cx="24" cy="46" r="2"/>'+
+      '</g>'+
+      '<path d="M20 12 q-8 -6 -14 -2 q6 6 14 6z" fill="#66BB6A"/>'+
+      '<path d="M20 12 q8 -6 14 -2 q-6 6 -14 6z" fill="#66BB6A"/></svg>';
+  }
+
+  // ---------- game state ----------
+  var state='start'; // start, playing, thresh, time, ended
+  var plants=[];     // 6 plant objects
+  var bugs=[];       // active bug objects
+  var particles=[];
+  var score=0;
+  var wave=0;
+  var attackedCount=0;   // plants damaged this round (out of 100)
+  var savedCount=0;
+  var friendsHarmed=0;
+  var liveThreat=0;      // count toward gauge (live pests on screen)
+  var running=false;
+  var lastTs=0;
+  var waveTimer=0;
+  var spawnTimer=0;
+  var bugId=0;
+  var demoDone={crush:false,flush:false};
+  var ghostAnim=null;
+  var rafId=null;
+  var gen=0;             // game generation; bumped on reset to invalidate stale timers
+  var transTimers=[];    // pending transition timeouts (wave breather, overlays)
+
+  // gen-guarded setTimeout for game-flow transitions
+  function later(fn,ms){
+    var myGen=gen;
+    var id=setTimeout(function(){
+      var i=transTimers.indexOf(id);
+      if(i>=0) transTimers.splice(i,1);
+      if(myGen!==gen) return; // a reset happened; drop this stale transition
+      fn();
+    },ms);
+    transTimers.push(id);
+  }
+  function clearTransTimers(){
+    for(var i=0;i<transTimers.length;i++){ clearTimeout(transTimers[i]); }
+    transTimers=[];
+  }
+
+  // Wave config: 4 escalating waves
+  // spawnEvery decreases; friendChance increases; hiddenChance rises
+  var WAVES=[
+    {dur:9,  spawnEvery:1.5, friendChance:0.0,  hiddenChance:0.0, eggChance:0.1},
+    {dur:11, spawnEvery:1.15,friendChance:0.28, hiddenChance:0.0, eggChance:0.15},
+    {dur:12, spawnEvery:0.95,friendChance:0.3,  hiddenChance:0.35,eggChance:0.15},
+    {dur:13, spawnEvery:0.7, friendChance:0.34, hiddenChance:0.4, eggChance:0.15}
+  ];
+
+  // ---------- build gauge pips ----------
+  (function buildPips(){
+    for(var i=0;i<THRESHOLD;i++){
+      var p=document.createElement('div');
+      p.className='pip';
+      gaugeWrap.appendChild(p);
+    }
+  })();
+  var pipEls=gaugeWrap.querySelectorAll('.pip');
+
+  // ---------- build plants ----------
+  function buildPlants(){
+    // remove old
+    for(var i=0;i<plants.length;i++){ if(plants[i].el.parentNode) plants[i].el.parentNode.removeChild(plants[i].el); }
+    plants=[];
+    // 6 plants in 2 columns x 3 rows within field (field is 360 wide, 492 tall)
+    var cols=[105,255];
+    var rows=[90,230,370];
+    var idx=0;
+    for(var r=0;r<3;r++){
+      for(var c=0;c<2;c++){
+        var el=document.createElement('div');
+        el.className='plant';
+        el.style.left=cols[c]+'px';
+        el.style.top=rows[r]+'px';
+        el.innerHTML=plantSVG();
+        field.appendChild(el);
+        var obj={ el:el, x:cols[c], y:rows[r], idx:idx,
+          state:'healthy', // healthy, hidden(frass, caterpillar hiding), damaged, saved
+          bug:null };
+        (function(o){ el.addEventListener('pointerdown',function(ev){ onPlantTap(o,ev); }); })(obj);
+        plants.push(obj); idx++;
+      }
+    }
+  }
+
+  function setPlantColor(o){
+    var leaves=o.el.querySelectorAll('.leaves path');
+    var frass=o.el.querySelector('.frass');
+    var holes=o.el.querySelector('.holes');
+    if(o.state==='damaged'){
+      for(var i=0;i<leaves.length;i++){ leaves[i].setAttribute('fill','#B7A64A'); }
+      holes.style.display='';
+      frass.style.display='';
+    }else if(o.state==='hidden'){
+      frass.style.display='';
+      holes.style.display='';
+    }else if(o.state==='saved'){
+      var greens=['#2E7D32','#388E3C','#43A047','#2E7D32','#388E3C','#43A047'];
+      for(var j=0;j<leaves.length;j++){ leaves[j].setAttribute('fill',greens[j]); }
+      frass.style.display='none'; holes.style.display='none';
+    }else{
+      frass.style.display='none'; holes.style.display='none';
+    }
+  }
+
+  // squash-stretch pop on plant
+  function popPlant(o,scale){
+    o.el.style.transition='transform .12s';
+    o.el.style.transform='translate(-50%,-50%) scale('+scale+')';
+    setTimeout(function(){ o.el.style.transform='translate(-50%,-50%) scale(1)'; },120);
+  }
+
+  // ---------- bugs ----------
+  function spawnBug(cfg){
+    // choose a plant target
+    var target=plants[Math.floor(Math.random()*plants.length)];
+    var isFriend=Math.random()<cfg.friendChance;
+    var b={ id:bugId++, friend:isFriend, plant:null, type:null,
+      x:0,y:0, tx:0,ty:0, el:null, dead:false, vx:0, vy:0, crawl:0, hidden:false };
+
+    if(isFriend){
+      var kinds=['ladybug','bee','spider'];
+      b.type=kinds[Math.floor(Math.random()*kinds.length)];
+      // friends crawl across edges, predictable path (field-local coords)
+      var edge=Math.random()<0.5?0:1;
+      b.y = 40 + Math.random()*(FIELD_H-80);
+      b.x = edge? -30 : W+30;
+      b.tx = edge? W+40 : -40;
+      b.ty = b.y + (Math.random()*60-30);
+      b.speed = 34 + Math.random()*16; // px/s
+    }else{
+      // pest: caterpillar or egg cluster, emerges near a plant whorl
+      var eggRoll=Math.random()<cfg.eggChance;
+      b.type = eggRoll?'egg':'caterpillar';
+      b.plant=target;
+      // hidden caterpillar: shows frass, requires flush-then-crush
+      if(!eggRoll && Math.random()<cfg.hiddenChance && target.state==='healthy'){
+        // this pest hides in the whorl; plant shows frass. We mark plant hidden and DON'T spawn a visible bug.
+        target.state='hidden'; target.bug=b; b.hidden=true;
+        setPlantColor(target);
+        liveThreat++; updateGauge();
+        // no DOM sprite; tapping the whorl flushes it
+        b.el=null;
+        bugs.push(b);
+        if(!demoDone.flush){ showFlushDemo(target); } // teach flush without words
+        return;
+      }
+      // visible pest crawls from soil toward whorl (field-local coords)
+      b.x = target.x + (Math.random()*70-35);
+      b.y = FIELD_H + 20; // just below the field's bottom edge
+      b.tx = target.x + (Math.random()*20-10);
+      b.ty = target.y + (Math.random()*10);
+      b.speed = 26 + wave*4 + Math.random()*14;
+    }
+    var el=document.createElement('div');
+    el.className='bug'+(isFriend?' friend':'');
+    el.style.left=b.x+'px';
+    el.style.top=b.y+'px';
+    el.innerHTML = b.type==='ladybug'?ladybugSVG():
+                   b.type==='bee'?beeSVG():
+                   b.type==='spider'?spiderSVG():
+                   b.type==='egg'?eggSVG():caterpillarSVG();
+    field.appendChild(el);
+    b.el=el;
+    (function(bb){ el.addEventListener('pointerdown',function(ev){ onBugTap(bb,ev); }); })(b);
+    if(!isFriend){ liveThreat++; updateGauge(); }
+    bugs.push(b);
+  }
+
+  function removeBug(b){
+    b.dead=true;
+    if(b.el&&b.el.parentNode) b.el.parentNode.removeChild(b.el);
+    var i=bugs.indexOf(b);
+    if(i>=0) bugs.splice(i,1);
+  }
+
+  function updateGauge(){
+    var n=Math.min(liveThreat,THRESHOLD);
+    for(var i=0;i<pipEls.length;i++){ pipEls[i].classList.toggle('on', i<n); }
+    gaugeNum.textContent=liveThreat;
+  }
+
+  // ---------- interactions ----------
+  function onPlantTap(o,ev){
+    if(state!=='playing') return;
+    ev.preventDefault(); ev.stopPropagation();
+    resumeAudio();
+    if(o.state==='hidden'){
+      // first tap flushes hidden caterpillar out of whorl -> becomes visible pest
+      var b=o.bug;
+      o.state='healthy'; o.bug=null; setPlantColor(o);
+      demoDone.flush=true;
+      SFX.flush();
+      // flushed caterpillar pops out ABOVE the whorl and crawls back slowly,
+      // giving the player a real window to crush it before it re-enters
+      b.hidden=false;
+      b.x=o.x; b.y=o.y-40;
+      b.tx=o.x; b.ty=o.y;
+      b.plant=o;
+      b.speed=12;
+      var el=document.createElement('div');
+      el.className='bug';
+      el.style.left=b.x+'px'; el.style.top=b.y+'px';
+      el.innerHTML=caterpillarSVG();
+      field.appendChild(el); b.el=el;
+      (function(bb){ el.addEventListener('pointerdown',function(e2){ onBugTap(bb,e2); }); })(b);
+      popPlant(o,1.12);
+      spawnParticles(o.x, o.y, '#3b2b00', 4);
+    }
+  }
+
+  function onBugTap(b,ev){
+    if(state!=='playing'||b.dead) return;
+    ev.preventDefault(); ev.stopPropagation();
+    resumeAudio();
+    if(b.friend){
+      // MISTAKE: hurt a beneficial
+      friendsHarmed++;
+      score=Math.max(0,score-2); updateScore();
+      SFX.friendHurt();
+      flashEdge();
+      shakeStage();
+      heartBreak(b.x,b.y);
+      // it flinches away fast
+      b.speed=200; b.tx = b.x<W/2? -60 : W+60;
+      floatText(b.x,b.y,'-2','#C62828');
+      return;
+    }
+    // crush pest
+    if(!demoDone.crush) demoDone.crush=true;
+    liveThreat=Math.max(0,liveThreat-1); updateGauge();
+    var px=b.x, py=b.y, pl=b.plant;
+    removeBug(b);
+    SFX.crush();
+    spawnParticles(px,py,'#8a5f30',7);
+    score++; updateScore();
+    floatText(px,py,'+1','#FFD54F');
+    // the plant it was attacking gets saved
+    if(pl && pl.state==='healthy'){
+      pl.state='saved'; savedCount++; setPlantColor(pl); popPlant(pl,1.14);
+      SFX.save(); sparkle(pl.x,pl.y);
+    }
+  }
+
+  function updateScore(){ scoreVal.textContent=score; }
+
+  // ---------- particles / fx ----------
+  function spawnParticles(x,y,color,count){
+    for(var i=0;i<count;i++){
+      var p=document.createElement('div');
+      p.className='particle';
+      p.style.left=x+'px'; p.style.top=y+'px';
+      p.style.background=color;
+      fieldFx.appendChild(p);
+      var ang=Math.random()*Math.PI*2, spd=30+Math.random()*60;
+      particles.push({el:p, x:x,y:y, vx:Math.cos(ang)*spd, vy:Math.sin(ang)*spd-30, life:0.6, age:0});
+    }
+  }
+  function sparkle(x,y){
+    var s=document.createElement('div');
+    s.className='float'; s.textContent='✨'; s.style.left=x+'px'; s.style.top=(y-20)+'px';
+    fieldFx.appendChild(s);
+    particles.push({el:s, x:x, y:y-20, vx:0, vy:-40, life:0.7, age:0, text:true});
+  }
+  function floatText(x,y,txt,color){
+    var f=document.createElement('div'); f.className='float'; f.textContent=txt;
+    f.style.color=color; f.style.left=x+'px'; f.style.top=y+'px';
+    fieldFx.appendChild(f);
+    particles.push({el:f, x:x, y:y, vx:0, vy:-55, life:0.9, age:0, text:true});
+  }
+  function heartBreak(x,y){
+    var h=document.createElement('div'); h.className='float'; h.textContent='💔';
+    h.style.left=x+'px'; h.style.top=y+'px'; fieldFx.appendChild(h);
+    particles.push({el:h, x:x, y:y, vx:0, vy:-45, life:0.8, age:0, text:true});
+  }
+  function flashEdge(){ edgeflash.classList.add('hit'); setTimeout(function(){edgeflash.classList.remove('hit');},180); }
+  function shakeStage(){ stage.classList.remove('shake'); void stage.offsetWidth; stage.classList.add('shake'); }
+
+  // shared particle step (used by the wave loop AND the spray scene loop)
+  function updateParticles(dt){
+    for(var p=particles.length-1;p>=0;p--){
+      var pt=particles[p];
+      pt.age+=dt;
+      pt.x+=pt.vx*dt; pt.y+=pt.vy*dt;
+      pt.vy+=(pt.text?60:220)*dt;
+      var k=1-pt.age/pt.life;
+      if(k<=0){ if(pt.el.parentNode) pt.el.parentNode.removeChild(pt.el); particles.splice(p,1); continue; }
+      pt.el.style.transform='translate('+ (pt.x-parseFloat(pt.el.style.left)) +'px,'+ (pt.y-parseFloat(pt.el.style.top)) +'px)';
+      pt.el.style.opacity=k;
+    }
+  }
+
+  // ---------- ghost hand demo ----------
+  function showGhostDemo(){
+    // demonstrate: tap a caterpillar (crush), then hover a ladybug and pull back
+    ghost.style.opacity='0.9';
+    ghost.style.animation='ghostpulse 1s infinite';
+    var seq=[
+      {x:180,y:360,t:0},
+      {x:150,y:300,t:900},   // move to a pest area
+      {x:150,y:300,t:1200},  // tap
+      {x:250,y:420,t:2100},  // move toward friend
+      {x:250,y:390,t:2600}   // pull back (up) = spare
+    ];
+    var start=performance.now();
+    function step(now){
+      if(state!=='playing') { ghost.style.opacity='0'; ghost.style.animation=''; return; }
+      if(demoDone.crush){ ghost.style.opacity='0'; ghost.style.animation=''; return; }
+      var e=now-start;
+      // find current segment
+      var cur=seq[0];
+      for(var i=0;i<seq.length;i++){ if(e>=seq[i].t) cur=seq[i]; }
+      ghost.style.left=cur.x+'px'; ghost.style.top=cur.y+'px';
+      if(e>3200){ start=now; } // loop
+      ghostAnim=requestAnimationFrame(step);
+    }
+    ghostAnim=requestAnimationFrame(step);
+  }
+  function stopGhost(){ if(ghostAnim){cancelAnimationFrame(ghostAnim); ghostAnim=null;} ghost.style.opacity='0'; ghost.style.animation=''; }
+
+  // ghost taps a frass-marked whorl until the player flushes one themselves
+  function showFlushDemo(o){
+    if(demoDone.flush) return;
+    stopGhost();
+    ghost.style.opacity='0.9';
+    ghost.style.animation='ghostpulse 0.8s infinite';
+    ghost.style.left=o.x+'px';
+    ghost.style.top=(FIELD_TOP+o.y+6)+'px';
+    function chk(){
+      if(state!=='playing' || demoDone.flush || o.state!=='hidden'){ stopGhost(); return; }
+      ghostAnim=requestAnimationFrame(chk);
+    }
+    ghostAnim=requestAnimationFrame(chk);
+  }
+
+  // pulse the ghost hand over a button (overlay hints for non-readers)
+  function placeGhostOver(btn){
+    ghost.style.opacity='0.85'; ghost.style.animation='ghostpulse 1s infinite';
+    later(function(){
+      var r=btn.getBoundingClientRect();
+      var sr=stage.getBoundingClientRect();
+      var sc=sr.width? (sr.width/W):1;
+      ghost.style.left=((r.left-sr.left)/sc + (r.width/sc)/2)+'px';
+      ghost.style.top=((r.top-sr.top)/sc + (r.height/sc)/2 + 30)+'px';
+    },50);
+  }
+
+  // ---------- main loop ----------
+  function loop(ts){
+    if(!running){ return; }
+    if(!lastTs) lastTs=ts;
+    var dt=Math.min(0.05,(ts-lastTs)/1000);
+    lastTs=ts;
+
+    var cfg=WAVES[wave];
+
+    // spawn
+    spawnTimer-=dt;
+    if(spawnTimer<=0){
+      spawnBug(cfg);
+      spawnTimer=cfg.spawnEvery*(0.7+Math.random()*0.6);
+    }
+
+    // update bugs
+    for(var i=bugs.length-1;i>=0;i--){
+      var b=bugs[i];
+      if(!b||b.dead||b.hidden) continue;
+      var dx=b.tx-b.x, dy=b.ty-b.y;
+      var dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist>1){
+        var mv=b.speed*dt;
+        if(mv>dist) mv=dist;
+        b.x+=dx/dist*mv; b.y+=dy/dist*mv;
+      }
+      b.crawl+=dt*10;
+      var wig=Math.sin(b.crawl)*(b.friend?1:2);
+      b.el.style.transform='translate(-50%,-50%) translateX('+wig+'px)';
+      b.el.style.left=b.x+'px'; b.el.style.top=b.y+'px';
+
+      if(b.friend){
+        // reached exit untapped -> spared (good)
+        if((b.tx<0&&b.x<-20)||(b.tx>W&&b.x>W+20)){
+          SFX.spare();
+          floatText(b.x<0?20:W-20, b.y, '👍','#FFD54F');
+          removeBug(b);
+        }
+      }else{
+        // pest reached whorl -> damages plant if not already
+        if(dist<8 && b.plant && b.plant.state!=='damaged'){
+          if(b.plant.state==='saved'){ /* already saved, pest fizzles */ }
+          else{
+            // a hidden pest lurking in this whorl goes down with the plant
+            // (otherwise it stays untappable and jams the gauge)
+            if(b.plant.bug && b.plant.bug.hidden){
+              liveThreat=Math.max(0,liveThreat-1);
+              removeBug(b.plant.bug);
+            }
+            b.plant.bug=null;
+            b.plant.state='damaged'; setPlantColor(b.plant);
+            attackedCount++;
+            SFX.miss();
+            popPlant(b.plant,0.94);
+          }
+          liveThreat=Math.max(0,liveThreat-1); updateGauge();
+          removeBug(b);
+        }
+      }
+    }
+
+    // update particles
+    updateParticles(dt);
+
+    // wave timer
+    waveTimer-=dt;
+    if(waveTimer<=0){
+      endWave();
+      return;
+    }
+    rafId=requestAnimationFrame(loop);
+  }
+
+  function startWave(){
+    var cfg=WAVES[wave];
+    waveLabel.textContent='VAGUE '+(wave+1);
+    waveTimer=cfg.dur;
+    spawnTimer=0.5;
+    running=true; lastTs=0;
+    rafId=requestAnimationFrame(loop);
+    if(wave===0 && !demoDone.crush){ showGhostDemo(); }
+  }
+
+  function endWave(){
+    running=false;
+    if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
+    // clear remaining pests as "missed" pressure resolves: any hidden/live pest that remains damages
+    for(var i=bugs.length-1;i>=0;i--){
+      var b=bugs[i];
+      if(b.friend){ removeBug(b); continue; }
+      if(b.plant && b.plant.state==='healthy'){ b.plant.state='damaged'; setPlantColor(b.plant); attackedCount++; }
+      if(b.plant && b.plant.state==='hidden'){ b.plant.state='damaged'; b.plant.bug=null; setPlantColor(b.plant); attackedCount++; }
+      removeBug(b);
+    }
+    liveThreat=0; updateGauge();
+    stopGhost();
+
+    wave++;
+    if(wave<WAVES.length){
+      // brief breather then next wave; heal displayed plants for next wave
+      later(function(){
+        // reset plant visuals for next wave but keep counters
+        for(var j=0;j<plants.length;j++){ plants[j].state='healthy'; plants[j].bug=null; setPlantColor(plants[j]); }
+        if(state==='playing') startWave();
+      },1400);
+    }else{
+      // round over -> threshold decision
+      later(showThreshold,900);
+    }
+  }
+
+  // ---------- threshold decision ----------
+  var thGrid=document.getElementById('thGrid');
+  var thGaugeFill=document.getElementById('thGaugeFill');
+  var thNeedle=document.getElementById('thNeedle');
+  var thPrompt=document.getElementById('thPrompt');
+  var decisionRow=document.getElementById('decisionRow');
+
+  // The round is a scouting walk: 6 plants checked in each of the 4 waves = 24 checks.
+  // Scale the damaged count to /100 with a FIXED denominator, so the same play always
+  // yields the same, explainable number (each damaged plant = +4/100, ~4 damaged > 15).
+  function computeAttackedPer100(){
+    var per100 = Math.round(attackedCount * 100 / PLANT_CHECKS);
+    return Math.min(100, Math.max(0, per100));
+  }
+
+  var roundAttacked=0;
+  function showThreshold(){
+    state='thresh';
+    roundAttacked=computeAttackedPer100();
+    // build 100-cell grid, all green; the count fills in one by one below
+    thGrid.innerHTML='';
+    var cells=[];
+    for(var i=0;i<TOTAL_CHECKS;i++){
+      var c=document.createElement('div'); c.className='thcell';
+      thGrid.appendChild(c); cells.push(c);
+    }
+    thGaugeFill.style.width='0%';
+    thNeedle.style.left='0%';
+    ovStart.classList.add('hidden');
+    ovThresh.classList.remove('hidden');
+    thPrompt.textContent='';
+    decisionRow.innerHTML='';
+    SFX.tom();
+    // SEQUENCE: 1) count fills the grid  2) needle slides  3) choices appear
+    var n=roundAttacked;
+    if(n===0){ later(animNeedle,600); return; }
+    var stepMs=Math.max(28, Math.round(1100/n));
+    var k=0;
+    function fillNext(){
+      if(state!=='thresh') return;
+      cells[k].classList.add('dmg');
+      if(k%2===0) tone(480+k*12,0.045,'square',0.15);
+      k++;
+      if(k<n){ later(fillNext,stepMs); }
+      else{ later(animNeedle,400); }
+    }
+    later(fillNext,450);
+  }
+
+  function animNeedle(){
+    // needle slides to the value (scale 0..40 across bar), with a rising tone
+    var pct=Math.min(100,(roundAttacked/40)*100);
+    thGaugeFill.style.width=pct+'%';
+    thNeedle.style.left=pct+'%';
+    tone(280,0.8,'sine',0.22, 280+roundAttacked*14);
+    later(buildDecision,1150);
+  }
+
+  function miniGauge(zoneLow){
+    // tiny copy of the big gauge: the relevant zone colored, black mark at 15
+    var zone = zoneLow
+      ? '<span class="zone" style="left:0;width:37.5%;background:#CCFF90;"></span>'
+      : '<span class="zone" style="left:37.5%;right:0;background:#D50000;"></span>';
+    return '<span class="mini">'+zone+'<span class="mk"></span></span>';
+  }
+
+  function buildDecision(){
+    decisionRow.innerHTML='';
+    var over = roundAttacked>THRESHOLD;
+    thPrompt.textContent = over
+      ? roundAttacked+' > 15 : beaucoup d’attaques !'
+      : roundAttacked+' ≤ 15 : peu d’attaques.';
+    // CRUSH button: hand pictogram + 0–15 zone on a mini-gauge
+    var nos=document.createElement('button');
+    nos.className='decBtn nospray'+(over?' dim':' halo');
+    nos.innerHTML='<span class="ic">✋🐛</span><span>Écraser</span>'+miniGauge(true)+'<span class="rng">0–15</span>';
+    nos.addEventListener('click',function(){ onNoSprayChoice(over); });
+    // SPRAY button: sprayer pictogram + >15 zone on a mini-gauge
+    var spray=document.createElement('button');
+    spray.className='decBtn spray'+(over?' halo':' dim');
+    spray.innerHTML='<span class="ic">'+sprayerSVG()+'</span><span>Traiter</span>'+miniGauge(false)+'<span class="rng">&gt;15</span>';
+    spray.addEventListener('click',function(){ onSprayChoice(over); });
+    decisionRow.appendChild(nos);
+    decisionRow.appendChild(spray);
+    // ghost hand pulses over the correct choice (both remain tappable)
+    placeGhostOver(over? spray : nos);
+  }
+
+  function onNoSprayChoice(over){
+    if(state!=='thresh') return;
+    stopGhost();
+    if(over){
+      // wrong: too many attacks for hand-crushing -> the field gets overrun
+      score=Math.max(0,score-1); updateScore();
+      overrunConsequence();
+    }else{
+      // correct: below threshold, don't spray -> bonus, beneficials preserved
+      score+=5; updateScore();
+      SFX.win();
+      finishRound(true, 'spared');
+    }
+  }
+  function onSprayChoice(over){
+    if(state!=='thresh') return;
+    stopGhost();
+    if(!over){
+      // wrong: spraying under threshold kills the farmer's friends
+      score=Math.max(0,score-4); updateScore();
+      ladybugConsequence();
+      return;
+    }
+    // correct: threshold met -> DO the spraying, then choose the time of day
+    SFX.unlock();
+    startSprayScene();
+  }
+
+  // wrong choice vignette: sprayed under threshold -> a ladybug dies on screen
+  function ladybugConsequence(){
+    state='consequence';
+    SFX.bad(); shakeStage();
+    thPrompt.textContent='';
+    decisionRow.innerHTML='';
+    var v=document.createElement('div');
+    v.style.cssText='position:relative;width:210px;height:96px;';
+    var sp=document.createElement('div');
+    sp.style.cssText='position:absolute;left:-30px;top:8px;width:46px;height:46px;transition:left 1s linear;';
+    sp.innerHTML=sprayerSVG();
+    var bug=document.createElement('div');
+    bug.style.cssText='position:absolute;left:82px;top:38px;width:48px;height:48px;transition:transform .6s,filter .6s;';
+    bug.innerHTML=ladybugSVG();
+    var heart=document.createElement('div');
+    heart.style.cssText='position:absolute;left:100px;top:14px;font-size:24px;opacity:0;transition:opacity .4s,transform .8s;';
+    heart.textContent='💔';
+    v.appendChild(sp); v.appendChild(bug); v.appendChild(heart);
+    decisionRow.appendChild(v);
+    later(function(){ sp.style.left='160px'; SFX.spray(); },150);
+    later(function(){
+      bug.style.transform='rotate(180deg) scale(.9)';
+      bug.style.filter='grayscale(1) brightness(.65)';
+      heart.style.opacity='1'; heart.style.transform='translateY(-20px)';
+      SFX.friendHurt();
+    },1150);
+    later(function(){ finishRound(false,'over-sprayed'); },2500);
+  }
+
+  // wrong choice vignette: hand-crushed over threshold -> the field is overrun
+  var sceneEls=[]; // extra field sprites for consequence / spray scenes
+  function overrunConsequence(){
+    state='consequence';
+    ovThresh.classList.add('hidden');
+    toast('Trop de chenilles !');
+    SFX.bad(); flashEdge(); shakeStage();
+    for(var i=0;i<14;i++){
+      later(function(){
+        var el=document.createElement('div');
+        el.className='bug';
+        el.style.left=(20+Math.random()*(W-40))+'px';
+        el.style.top=(30+Math.random()*(FIELD_H-60))+'px';
+        el.innerHTML=caterpillarSVG();
+        field.appendChild(el);
+        sceneEls.push(el);
+      },i*100);
+    }
+    later(function(){
+      for(var j=0;j<plants.length;j++){ plants[j].state='damaged'; setPlantColor(plants[j]); }
+      SFX.miss();
+    },800);
+    later(function(){ finishRound(false,'under-treated'); },2500);
+  }
+
+  // ---------- the SPRAY moment: the player sweeps the field with the sprayer ----------
+  var sprayCats=[], sprayerEl=null;
+  var sprayTouched=false, sprayFinished=false, sprayStartTs=0, lastSprayTs=0;
+  var lastMistT=0, lastSprayToneT=0;
+
+  function cleanupScene(){
+    for(var i=0;i<sceneEls.length;i++){ if(sceneEls[i].parentNode) sceneEls[i].parentNode.removeChild(sceneEls[i]); }
+    sceneEls=[]; sprayCats=[]; sprayerEl=null;
+    fieldFx.innerHTML=''; particles=[];
+  }
+
+  function startSprayScene(){
+    state='spray';
+    ovThresh.classList.add('hidden');
+    sprayTouched=false; sprayFinished=false; lastSprayTs=0;
+    // caterpillars on the rows, waiting for the mist
+    var spots=[];
+    for(var i=0;i<plants.length;i++){
+      spots.push({x:plants[i].x+(Math.random()*44-22), y:plants[i].y+(Math.random()*26-6)});
+    }
+    spots.push({x:60+Math.random()*40,  y:160});
+    spots.push({x:W-100+Math.random()*40, y:300});
+    spots.push({x:140+Math.random()*80, y:440});
+    for(var j=0;j<spots.length;j++){
+      var el=document.createElement('div');
+      el.className='bug';
+      el.style.left=spots[j].x+'px'; el.style.top=spots[j].y+'px';
+      el.innerHTML=caterpillarSVG();
+      field.appendChild(el);
+      sceneEls.push(el);
+      sprayCats.push({el:el,x:spots[j].x,y:spots[j].y,dead:false});
+    }
+    sprayerEl=document.createElement('div');
+    sprayerEl.className='sprayer';
+    sprayerEl.style.opacity='0';
+    sprayerEl.innerHTML=sprayerSVG();
+    field.appendChild(sprayerEl);
+    sceneEls.push(sprayerEl);
+    toast('💨 Glisse le doigt sur le champ !');
+    sprayGhostDemo();
+    requestAnimationFrame(sprayLoop);
+  }
+
+  // ghost hand sweeps across the middle row until the player starts spraying
+  function sprayGhostDemo(){
+    stopGhost();
+    ghost.style.opacity='0.9';
+    var t0=performance.now(), lastHint=t0;
+    function step(now){
+      if(state!=='spray'||sprayTouched){ stopGhost(); return; }
+      var ph=((now-t0)%2400)/2400;
+      ghost.style.left=(30+ph*(W-60))+'px';
+      ghost.style.top=(FIELD_TOP+235+Math.sin(ph*Math.PI*2)*10)+'px';
+      if(now-lastHint>5000){ lastHint=now; toast('💨 Glisse le doigt sur le champ !'); }
+      ghostAnim=requestAnimationFrame(step);
+    }
+    ghostAnim=requestAnimationFrame(step);
+  }
+
+  function sprayLoop(ts){
+    if(state!=='spray') return;
+    if(!lastSprayTs) lastSprayTs=ts;
+    var dt=Math.min(0.05,(ts-lastSprayTs)/1000);
+    lastSprayTs=ts;
+    updateParticles(dt);
+    // the spray moment lasts ~3s once the sweep starts
+    if(sprayTouched && !sprayFinished && ts-sprayStartTs>3200){ finishSpray(); }
+    requestAnimationFrame(sprayLoop);
+  }
+
+  function fieldPoint(e){
+    var r=field.getBoundingClientRect();
+    var sc=r.width/W;
+    return {x:(e.clientX-r.left)/sc, y:(e.clientY-r.top)/sc};
+  }
+
+  function onSprayPointer(e){
+    if(state!=='spray'||sprayFinished) return;
+    if(e.type==='pointermove' && e.pointerType==='mouse' && e.buttons===0) return;
+    e.preventDefault();
+    resumeAudio();
+    if(!sprayTouched){ sprayTouched=true; sprayStartTs=performance.now(); stopGhost(); hideToast(); }
+    var pt=fieldPoint(e);
+    sprayerEl.style.opacity='1';
+    sprayerEl.style.left=pt.x+'px';
+    sprayerEl.style.top=pt.y+'px';
+    var now=performance.now();
+    if(now-lastMistT>60){ lastMistT=now; mist(pt.x+16,pt.y-8); }
+    if(now-lastSprayToneT>260){ lastSprayToneT=now; SFX.spray(); }
+    var alive=0;
+    for(var i=0;i<sprayCats.length;i++){
+      var c=sprayCats[i];
+      if(!c.dead){
+        var dx=c.x-pt.x, dy=c.y-pt.y;
+        if(dx*dx+dy*dy<52*52){ shrivelCat(c); }
+        else alive++;
+      }
+    }
+    if(alive===0) finishSpray();
+  }
+
+  function mist(x,y){
+    for(var i=0;i<3;i++){
+      var p=document.createElement('div');
+      p.className='particle';
+      p.style.left=x+'px'; p.style.top=y+'px';
+      p.style.background='rgba(179,229,252,.9)';
+      fieldFx.appendChild(p);
+      particles.push({el:p, x:x+(Math.random()*34-17), y:y+(Math.random()*12-6),
+        vx:(Math.random()*40-20), vy:30+Math.random()*50, life:0.55, age:0});
+    }
+  }
+
+  function shrivelCat(c){
+    if(c.dead) return;
+    c.dead=true;
+    c.el.style.transition='transform .45s ease-in, filter .45s, opacity .6s';
+    c.el.style.transform='translate(-50%,-50%) scale(.2) rotate(120deg)';
+    c.el.style.filter='grayscale(1) brightness(.55)';
+    c.el.style.opacity='0.25';
+    score++; updateScore();
+    floatText(c.x,c.y,'+1','#FFD54F');
+    noiseBurst(0.08,1200,0.3);
+  }
+
+  function finishSpray(){
+    if(sprayFinished) return;
+    sprayFinished=true;
+    for(var i=0;i<sprayCats.length;i++){ if(!sprayCats[i].dead) shrivelCat(sprayCats[i]); }
+    SFX.win();
+    later(function(){ cleanupScene(); showTimeChoice(); },800);
+  }
+
+  // ---------- time-of-day choice ----------
+  var timeChoice=document.getElementById('timeChoice');
+  function showTimeChoice(){
+    state='time';
+    ovThresh.classList.add('hidden');
+    ovTime.classList.remove('hidden');
+    timeChoice.innerHTML='';
+    // three options: dawn(good), midday(bad), evening after 16h(good)
+    var opts=[
+      {arc:'🌅', lbl:'Aube', good:true},
+      {arc:'☀️', lbl:'Midi', good:false},
+      {arc:'🌇', lbl:'Après 16h', good:true}
+    ];
+    var firstGood=null;
+    for(var i=0;i<opts.length;i++){
+      (function(op){
+        var b=document.createElement('button');
+        b.className='timeBtn'+(op.good?'':' bad');
+        b.innerHTML='<span class="arc">'+op.arc+'</span><span class="lbl">'+op.lbl+'</span>';
+        b.addEventListener('click',function(){ onTimeChoice(op.good); });
+        timeChoice.appendChild(b);
+        if(op.good && !firstGood) firstGood=b;
+      })(opts[i]);
+    }
+    // ghost hand hint toward a correct time, mirroring the threshold screen
+    placeGhostOver(firstGood);
+  }
+  function onTimeChoice(good){
+    if(state!=='time') return;
+    stopGhost();
+    if(good){
+      score+=6; updateScore();
+      SFX.win();
+      finishRound(true,'sprayed-well');
+    }else{
+      // sprayed at midday: heat/sun -> less effective, mild penalty
+      score=Math.max(0,score-2); updateScore();
+      SFX.bad(); shakeStage();
+      toast('☀️ Plein soleil : produit perdu !');
+      state='consequence';
+      later(function(){ finishRound(false,'sprayed-midday'); },1000);
+    }
+  }
+
+  // ---------- end ----------
+  function finishRound(goodDecision, tag){
+    state='ended';
+    running=false;
+    ovThresh.classList.add('hidden');
+    ovTime.classList.add('hidden');
+    stopGhost();
+    hideToast();
+
+    // stars: based on friends harmed + decision + saved
+    var stars=1;
+    if(friendsHarmed===0) stars++;
+    if(goodDecision && friendsHarmed===0 && savedCount>=6) stars++;
+    if(stars<1) stars=1; if(stars>3) stars=3;
+
+    var endStars=document.getElementById('endStars');
+    var endHarvest=document.getElementById('endHarvest');
+    var endRule=document.getElementById('endRule');
+    endStars.textContent = '⭐'.repeat(stars) + '☆'.repeat(3-stars);
+
+    // harvest ears: proportional to saved plants
+    var ears=Math.min(5, Math.max(1, Math.round(savedCount/3)));
+    endHarvest.innerHTML='';
+    for(var e=0;e<5;e++){
+      var span=document.createElement('span');
+      span.style.opacity = e<ears? '1':'0.25';
+      span.style.filter = e<ears? 'none':'grayscale(1)';
+      span.style.display='inline-block'; span.style.width='34px';
+      span.innerHTML=earSVG();
+      endHarvest.appendChild(span);
+    }
+
+    // rule phrase = the lesson takeaway, chosen by what happened
+    var rule;
+    if(tag==='over-sprayed') rule='À 15/100 ou moins, ne traite pas — tu tues tes amis 🐞';
+    else if(tag==='under-treated') rule='Plus de 15/100 : il faut traiter 💨';
+    else if(tag==='spared') rule='Peu d’attaques : écrase à la main, garde tes amis 🐞';
+    else if(tag==='sprayed-well') rule='Traite seulement > 15/100, à l’aube ou après 16h 🌅';
+    else if(tag==='sprayed-midday') rule='Traite à l’aube ou après 16h, jamais en plein soleil ☀️';
+    else rule='Écrase tôt. Épargne les amis. 🐞';
+    if(friendsHarmed>0 && tag!=='over-sprayed') rule='Épargne les amis : 🐞🐝🕷️ ne les touche pas !';
+    endRule.textContent=rule;
+
+    ovEnd.classList.remove('hidden');
+
+    // postMessage to hub
+    try{ window.parent.postMessage({type:'game-done', game:'proteger_tot', stars:stars}, '*'); }catch(err){}
+  }
+
+  // ---------- reset / start ----------
+  function resetAll(){
+    // clear bugs & particles
+    for(var i=bugs.length-1;i>=0;i--){ if(bugs[i].el&&bugs[i].el.parentNode) bugs[i].el.parentNode.removeChild(bugs[i].el); }
+    bugs=[];
+    cleanupScene();          // spray-scene / consequence sprites
+    fieldFx.innerHTML='';
+    particles=[];
+    hideToast();
+    sprayTouched=false; sprayFinished=false; lastSprayTs=0;
+    score=0; wave=0; attackedCount=0; savedCount=0; friendsHarmed=0; liveThreat=0;
+    demoDone.crush=false; demoDone.flush=false;
+    gen++; clearTransTimers(); // invalidate any pending wave/overlay transitions
+    updateScore(); updateGauge();
+    buildPlants();
+    stopGhost();
+    if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
+    lastTs=0; running=false;
+    ovThresh.classList.add('hidden');
+    ovTime.classList.add('hidden');
+    ovEnd.classList.add('hidden');
+    edgeflash.classList.remove('hit');
+    stage.classList.remove('shake');
+  }
+
+  function startGame(){
+    ensureAudio(); resumeAudio();
+    resetAll();
+    ovStart.classList.add('hidden');
+    state='playing';
+    startWave();
+  }
+
+  document.getElementById('startBtn').addEventListener('click',startGame);
+  document.getElementById('endReplay').addEventListener('click',startGame);
+  document.getElementById('replayBtn').addEventListener('click',function(){
+    // full reset back to start screen (or straight into game)
+    ensureAudio(); resumeAudio();
+    startGame();
+  });
+
+  // prevent context menu (long-press)
+  stage.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+  // block stray gestures on stage bg
+  stage.addEventListener('pointerdown',function(e){ resumeAudio(); },{passive:true});
+  // spray-moment sweep (inert outside the 'spray' state)
+  field.addEventListener('pointerdown',onSprayPointer);
+  field.addEventListener('pointermove',onSprayPointer);
+
+  // init visuals
+  buildPlants();
+})();
+</script>

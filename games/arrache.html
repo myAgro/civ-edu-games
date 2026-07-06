@@ -1,0 +1,1251 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Arrache !</title>
+<style>
+  :root{
+    --green:#2E7D32; --green-d:#1B5E20; --soil:#4E342E; --soil-l:#6D4C41;
+    --sky:#B3E5FC; --sun:#FFB300; --danger:#C62828; --gold:#FFD54F;
+    --straw:#D7CCA1;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;width:100%;overflow:hidden;background:#2b1a12;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    user-select:none;-webkit-user-select:none;touch-action:none;}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#2b1a12;}
+  #stage{position:relative;width:360px;height:640px;background:var(--sky);
+    overflow:hidden;transform-origin:top left;touch-action:none;
+    box-shadow:0 0 40px rgba(0,0,0,.5);}
+
+  /* ===== header band ===== */
+  #hdr{position:absolute;top:0;left:0;width:100%;height:52px;background:var(--green);
+    display:flex;align-items:center;padding:0 10px;z-index:1700;color:#fff;}
+  #hdr .title{font-size:19px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:7px;}
+  #hdr .spacer{flex:1;}
+  .rbtn{width:56px;height:56px;border-radius:50%;border:7px solid transparent;
+    background:rgba(255,255,255,.18);background-clip:padding-box;
+    color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .rbtn:active{background-color:rgba(255,255,255,.34);}
+
+  /* ===== shaker holds the world ===== */
+  #shaker{position:absolute;inset:0;}
+
+  /* sky */
+  #skyband{position:absolute;top:0;left:0;width:100%;height:380px;
+    background:linear-gradient(#9fdcf9,#cdeeff 60%,#e6f4e2);}
+  #sun{position:absolute;left:34px;top:86px;width:46px;height:46px;border-radius:50%;
+    background:radial-gradient(circle at 40% 40%,#fff3c4,var(--sun));
+    box-shadow:0 0 24px rgba(255,179,0,.7);}
+  #cloud{position:absolute;left:250px;top:78px;width:74px;height:26px;border-radius:16px;
+    background:#fff;transition:left 1.6s ease,background 1.2s,transform 1.6s;}
+  #cloud::before{content:"";position:absolute;left:10px;top:-16px;width:32px;height:32px;border-radius:50%;background:inherit;}
+  #cloud::after{content:"";position:absolute;right:12px;top:-10px;width:24px;height:24px;border-radius:50%;background:inherit;}
+  #stage.raining #cloud{background:#78909C;}
+  #skyTint{position:absolute;inset:0;background:#37474F;opacity:0;transition:opacity 1.2s;pointer-events:none;}
+  #stage.raining #skyTint{opacity:.18;}
+
+  /* soil */
+  #soilBase{position:absolute;top:380px;left:0;width:100%;height:260px;
+    background:linear-gradient(var(--soil-l),var(--soil) 70%,#3E2723);}
+  #soilBase::before{content:"";position:absolute;inset:0;opacity:.25;
+    background:repeating-linear-gradient(to bottom,transparent 0 34px,rgba(0,0,0,.28) 34px 37px);}
+  #soilBase::after{content:"";position:absolute;inset:0;background:rgba(22,10,4,.42);
+    opacity:0;transition:opacity 1.2s;}
+  #stage.wet #soilBase::after{opacity:1;}
+
+  /* rain */
+  #rain{position:absolute;top:52px;left:0;width:100%;height:588px;display:none;pointer-events:none;z-index:40;}
+  #stage.raining #rain{display:block;}
+  #rain span{position:absolute;top:-30px;width:2px;height:18px;border-radius:2px;
+    background:rgba(150,200,240,.7);animation:rainFall .7s linear infinite;}
+  @keyframes rainFall{from{transform:translateY(0)}to{transform:translateY(640px)}}
+
+  /* ===== HUD ===== */
+  #hud{position:absolute;top:58px;left:0;width:100%;z-index:60;display:flex;
+    align-items:center;justify-content:space-between;padding:0 10px;pointer-events:none;}
+  #chip{background:rgba(255,255,255,.9);border-radius:14px;padding:4px 10px;font-weight:900;
+    font-size:15px;color:var(--green-d);box-shadow:0 1px 3px rgba(0,0,0,.25);display:flex;gap:5px;align-items:center;}
+  #chip.stamp{animation:stampIn .7s ease;}
+  @keyframes stampIn{0%{transform:scale(2.1);}55%{transform:scale(.9);}100%{transform:scale(1);}}
+  #ybox{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.9);
+    border-radius:14px;padding:4px 8px;box-shadow:0 1px 3px rgba(0,0,0,.25);}
+  #ybar{width:110px;height:14px;border-radius:8px;background:rgba(78,52,46,.2);overflow:hidden;position:relative;}
+  #ybar::after{content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(to right,transparent 0 17.4px,rgba(0,0,0,.28) 17.4px 18.33px);}
+  #yfill{height:100%;width:0%;background:linear-gradient(#66BB6A,var(--green));border-radius:8px;}
+  .hudIco{font-size:15px;}
+
+  /* ===== weeds ===== */
+  .weed{position:absolute;width:60px;height:125px;transform-origin:30px 85px;will-change:transform;}
+  .weed svg{transform-box:view-box;transform-origin:30px 85px;overflow:visible;}
+  .weed .wtop,.weed .wstump,.weed .wroot,.weed .wflower{transform-box:view-box;transform-origin:30px 85px;}
+  .wroot path{stroke:#EDE0B8;stroke-width:2.6;fill:none;stroke-linecap:round;}
+  .wroot .tap{fill:#EDE0B8;stroke:none;}
+  .wtop path{stroke-linecap:round;fill:none;}
+  .g1{stroke:#7CB342;stroke-width:5;}
+  .g2{stroke:#8BC34A;stroke-width:5;}
+  .g3{stroke:#9CCC65;stroke-width:4.4;}
+  .lfw{fill:#689F38;stroke:none;}
+  .lfw2{fill:#7CB342;stroke:none;}
+  .wstump{display:none;fill:#9E9D24;}
+  .weed .wtop{animation:sway 2.6s ease-in-out infinite alternate;}
+  @keyframes sway{from{transform:rotate(-1.6deg);}to{transform:rotate(1.8deg);}}
+  .weed.cut .wstump{display:block;}
+  .weed.cut .wtop{animation:cutFall .55s ease-in forwards;}
+  @keyframes cutFall{
+    0%{transform:rotate(0) translate(0,0);opacity:1;}
+    60%{transform:rotate(78deg) translate(6px,10px);opacity:1;}
+    100%{transform:rotate(100deg) translate(12px,30px);opacity:0;}
+  }
+  .weed.regrow .wtop{animation:regrowUp .5s cubic-bezier(.3,1.6,.5,1);}
+  @keyframes regrowUp{0%{transform:scaleY(.12) scaleX(.7);}100%{transform:none;}}
+  .weed.wob svg{animation:wobble .35s ease;}
+  @keyframes wobble{0%{transform:rotate(6deg);}40%{transform:rotate(-5deg);}75%{transform:rotate(2.5deg);}100%{transform:none;}}
+  .weed.pop svg{animation:popFly .8s ease-in forwards;}
+  @keyframes popFly{
+    0%{transform:translateY(0) rotate(0);opacity:1;}
+    35%{transform:translateY(-84px) rotate(130deg);opacity:1;}
+    70%{transform:translateY(-52px) rotate(185deg);opacity:1;}
+    100%{transform:translateY(-26px) rotate(200deg);opacity:0;}
+  }
+  .wflower{display:none;fill:var(--gold);}
+  .weed.flowering .wflower{display:block;animation:flPulse .55s ease-in-out infinite alternate;}
+  @keyframes flPulse{from{transform:scale(1);}to{transform:scale(1.28);}}
+
+  /* ===== crop ===== */
+  #crop{position:absolute;left:110px;top:318px;width:140px;height:175px;z-index:478;
+    --leaf:#2E7D32; --leaf2:#388E3C; --stem:#33691E;pointer-events:none;}
+  #crop .stalk{stroke:var(--stem);stroke-width:7;fill:none;stroke-linecap:round;}
+  #crop .lf{fill:var(--leaf);transition:fill .6s;}
+  #crop .lf2{fill:var(--leaf2);transition:fill .6s;}
+  #crop .ear{fill:#FBC02D;stroke:#9E9D24;stroke-width:1.5;}
+  #crop .tas{stroke:#D4A017;stroke-width:3;fill:none;stroke-linecap:round;}
+  #crop .croots{stroke:#EDE0B8;stroke-width:2.4;fill:none;stroke-linecap:round;}
+  #crop.stressed{--leaf:#AFB42B;--leaf2:#C0CA33;--stem:#827717;}
+  #crop.stressed svg{transform:rotate(2.5deg);}
+  #crop svg{transform-box:view-box;transform-origin:70px 160px;transition:transform .8s;}
+  #crop .sagL{transform-box:view-box;transform-origin:70px 160px;transition:transform .5s;}
+  #crop.wounded .sagL{transform:rotate(15deg);}
+  #wmark{display:none;}
+  #crop.wounded #wmark{display:block;}
+  #crop.grow svg{animation:cropPop .55s cubic-bezier(.3,1.5,.5,1);}
+  @keyframes cropPop{0%{transform:scaleY(.82);}100%{transform:none;}}
+
+  /* pile of uprooted weeds (roots to the sun) — capped at 5 tidy tufts + count chip */
+  #pile{position:absolute;left:296px;top:566px;width:60px;height:60px;z-index:600;pointer-events:none;}
+  #pile svg{position:absolute;}
+  #pileTufts{position:absolute;inset:0;}
+  #pileCt{position:absolute;left:50%;top:2px;transform:translateX(-50%);display:none;
+    background:rgba(255,255,255,.92);color:var(--soil);font-weight:900;font-size:12px;
+    border-radius:10px;padding:1px 7px;box-shadow:0 1px 3px rgba(0,0,0,.3);white-space:nowrap;}
+  #pileCt.pop{animation:ctPop .3s ease;}
+  @keyframes ctPop{0%{transform:translateX(-50%) scale(1.5);}100%{transform:translateX(-50%) scale(1);}}
+
+  /* particles */
+  #plyr{position:absolute;inset:0;z-index:550;pointer-events:none;}
+  .p{position:absolute;left:0;top:0;width:6px;height:6px;border-radius:50%;opacity:0;will-change:transform,opacity;}
+
+  /* ring gauge */
+  #ringWrap{position:absolute;width:84px;height:84px;z-index:950;display:none;pointer-events:none;}
+  #ringWrap .drop{position:absolute;left:50%;top:-20px;transform:translateX(-50%);font-size:17px;display:none;}
+  #stage.wet #ringWrap .drop{display:block;}
+
+  /* ghost hand */
+  #ghost{position:absolute;z-index:960;display:none;pointer-events:none;width:70px;height:70px;}
+  #ghost .gring{position:absolute;left:8px;top:6px;width:54px;height:54px;border-radius:50%;
+    border:3px solid rgba(255,255,255,.8);animation:gPulse 1.2s ease-in-out infinite;}
+  @keyframes gPulse{0%,100%{transform:scale(.85);opacity:.5;}50%{transform:scale(1.1);opacity:1;}}
+  #ghost span{position:absolute;left:18px;top:16px;font-size:42px;
+    filter:drop-shadow(0 3px 4px rgba(0,0,0,.45));transition:transform .25s;}
+  #ghost.press span{transform:translateY(7px) scale(.9);}
+
+  /* toast — compact, top band under header/HUD, never over the play area */
+  #toast{position:absolute;left:50%;top:96px;transform:translateX(-50%) scale(.7);z-index:970;
+    background:rgba(27,94,32,.92);color:#fff;font-weight:800;font-size:15px;border-radius:14px;
+    padding:8px 14px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;
+    white-space:nowrap;max-width:340px;}
+  #toast.show{opacity:1;transform:translateX(-50%) scale(1);}
+
+  /* red flash + stress veil */
+  #flash{position:absolute;inset:0;z-index:940;pointer-events:none;opacity:0;
+    box-shadow:inset 0 0 60px 24px rgba(198,40,40,.75);}
+  #flash.go{animation:flashAnim .5s ease-out;}
+  @keyframes flashAnim{0%{opacity:1;}100%{opacity:0;}}
+  #veil{position:absolute;inset:0;z-index:930;pointer-events:none;opacity:0;transition:opacity .8s;
+    box-shadow:inset 0 0 70px 30px rgba(38,20,10,.8);}
+  #veil.on{opacity:1;}
+
+  /* end-screen safety: field layers fade out so nothing can ever overlap the card */
+  #crop,#weeds,#pile,#plyr,#rain,#sun{transition:opacity .45s;}
+  #stage.ended #crop,#stage.ended #weeds,#stage.ended #pile,
+  #stage.ended #plyr,#stage.ended #rain,#stage.ended #sun{opacity:0;}
+
+  /* ===== overlays (always above every stage/field layer) ===== */
+  .ovl{position:absolute;inset:0;z-index:1500;display:none;align-items:center;justify-content:center;
+    background:rgba(30,20,12,.55);}
+  .ovl.show{display:flex;}
+  .icard{background:#FFF8E1;border-radius:18px;padding:22px 26px;text-align:center;
+    box-shadow:0 8px 30px rgba(0,0,0,.45);animation:cardIn .45s cubic-bezier(.3,1.4,.5,1);}
+  @keyframes cardIn{0%{transform:scale(.6);opacity:0;}100%{transform:scale(1);opacity:1;}}
+  .ical{font-size:40px;}
+  #interJ{font-size:44px;font-weight:900;color:var(--green-d);letter-spacing:1px;}
+  #dots{display:flex;gap:4px;justify-content:center;margin:10px 0 6px;}
+  #dots i{width:12px;height:12px;border-radius:50%;background:rgba(78,52,46,.18);
+    animation:dotFill .3s ease forwards;}
+  @keyframes dotFill{to{background:var(--sun);box-shadow:0 0 6px rgba(255,179,0,.8);}}
+  .isub{font-size:15px;font-weight:800;color:var(--soil-l);}
+
+  /* end card */
+  #end{z-index:1600;}
+  .ecard{background:#FFF8E1;border-radius:18px;padding:16px 16px 14px;width:324px;text-align:center;
+    box-shadow:0 8px 30px rgba(0,0,0,.45);animation:cardIn .45s cubic-bezier(.3,1.4,.5,1);}
+  #stars{font-size:44px;letter-spacing:6px;height:56px;}
+  #stars i{font-style:normal;color:#C7BFA6;display:inline-block;transform:scale(.6);opacity:.45;}
+  #stars i.on{color:var(--gold);text-shadow:0 2px 8px rgba(255,179,0,.6);
+    animation:starPop .5s cubic-bezier(.3,1.8,.5,1) forwards;}
+  @keyframes starPop{0%{transform:scale(.3);opacity:0;}100%{transform:scale(1);opacity:1;}}
+  #sackRow{display:flex;gap:5px;justify-content:center;margin:2px 0 4px;height:52px;align-items:flex-end;}
+  #sackRow .sk{width:40px;height:48px;opacity:0;transform:translateY(-16px) scale(.7);}
+  #sackRow .sk.in{animation:sackIn .4s cubic-bezier(.3,1.5,.5,1) forwards;}
+  @keyframes sackIn{to{opacity:1;transform:none;}}
+  #sackRow .sk.ghostSk{opacity:.28;transform:none;animation:none;filter:grayscale(1);}
+  #sackLbl{font-size:16px;font-weight:900;color:var(--soil);margin-bottom:8px;}
+  #best{font-size:12.5px;font-weight:700;color:#8D6E63;margin-top:2px;height:15px;}
+
+  /* the visual lesson: cut vs uproot */
+  #lesson{display:flex;gap:10px;justify-content:center;margin:4px 0 8px;}
+  .dpanel{position:relative;width:138px;height:132px;background:#F1F8E9;border-radius:12px;overflow:hidden;}
+  .dpanel .plbl{position:absolute;bottom:4px;left:0;width:100%;font-size:14px;font-weight:900;}
+  #dA .plbl{color:var(--danger);}
+  #dB .plbl{color:var(--green);}
+  .dpanel .dsoil{position:absolute;bottom:22px;left:0;width:100%;height:34px;background:var(--soil-l);}
+  .dpanel .dw{position:absolute;left:39px;top:6px;width:60px;height:125px;transform:scale(.86);transform-origin:30px 85px;}
+  .dpanel .dw svg,.dpanel .dw .wtop,.dpanel .dw .wstump,.dpanel .dw .wroot,.dpanel .dw .wflower{
+    transform-box:view-box;transform-origin:30px 85px;}
+  .dpanel .wtop{animation:none;}
+  /* panel A : couper -> repousse */
+  #dA .wtop{animation:aTop 4s infinite;}
+  @keyframes aTop{
+    0%,10%{transform:none;opacity:1;}
+    16%{transform:rotate(70deg) translate(4px,6px);opacity:1;}
+    24%{transform:rotate(100deg) translate(9px,24px);opacity:0;}
+    54%{transform:scaleY(.14) scaleX(.8);opacity:0;}
+    58%{opacity:1;}
+    70%{transform:scaleY(1.3) scaleX(1.18);opacity:1;}
+    100%{transform:scaleY(1.3) scaleX(1.18);opacity:1;}
+  }
+  #dA .wstump{display:block;opacity:0;animation:aStump 4s infinite;}
+  @keyframes aStump{0%,13%{opacity:0;}17%,53%{opacity:1;}60%,100%{opacity:0;}}
+  #dA .mach{position:absolute;left:6px;top:34px;opacity:0;animation:aChop 4s infinite;transform-origin:right center;}
+  @keyframes aChop{
+    0%{transform:rotate(-55deg) translate(-8px,-22px);opacity:0;}
+    7%{transform:rotate(-30deg) translate(-3px,-9px);opacity:1;}
+    14%{transform:rotate(14deg) translate(2px,3px);opacity:1;}
+    24%{opacity:0;}100%{opacity:0;}
+  }
+  #dA .no{position:absolute;left:50px;top:26px;font-size:36px;opacity:0;animation:aNo 4s infinite;}
+  @keyframes aNo{0%,66%{opacity:0;transform:scale(.4);}76%{opacity:1;transform:scale(1.2);}
+    84%{transform:scale(1);}97%{opacity:1;}100%{opacity:0;}}
+  /* panel B : arracher -> racines au soleil */
+  #dB .dw svg{animation:bPull 4s infinite;}
+  @keyframes bPull{
+    0%,14%{transform:none;opacity:1;}
+    22%{transform:rotate(-6deg) scaleY(1.08);opacity:1;}
+    32%{transform:rotate(6deg) scaleY(1.16);opacity:1;}
+    40%{transform:translateY(-46px) rotate(150deg);opacity:1;}
+    48%,84%{transform:translateY(-28px) rotate(185deg);opacity:1;}
+    97%,100%{transform:translateY(-28px) rotate(185deg);opacity:0;}
+  }
+  #dB .bhand{position:absolute;left:58px;top:40px;font-size:32px;opacity:0;animation:bHand 4s infinite;
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.4));}
+  @keyframes bHand{
+    0%{opacity:0;transform:translate(14px,-26px);}
+    10%,34%{opacity:1;transform:translate(0,0) scale(.94);}
+    42%{opacity:1;transform:translate(5px,-34px);}
+    52%,100%{opacity:0;transform:translate(9px,-44px);}
+  }
+  #dB .ok{position:absolute;left:52px;top:28px;font-size:32px;opacity:0;animation:aOk 4s infinite;}
+  @keyframes aOk{0%,48%{opacity:0;transform:scale(.4);}58%{opacity:1;transform:scale(1.2);}
+    66%{transform:scale(1);}97%{opacity:1;}100%{opacity:0;}}
+
+  #phrase{font-size:16.5px;font-weight:900;color:var(--green-d);margin:2px 0 10px;line-height:1.25;}
+  #again{min-width:200px;min-height:56px;border:none;border-radius:16px;background:var(--green);
+    color:#fff;font-size:21px;font-weight:900;cursor:pointer;box-shadow:0 4px 0 var(--green-d);}
+  #again:active{transform:translateY(3px);box-shadow:0 1px 0 var(--green-d);}
+</style>
+
+<div id="wrap">
+ <div id="stage">
+  <div id="shaker">
+    <div id="skyband">
+      <div id="sun"></div>
+      <div id="cloud"></div>
+      <div id="skyTint"></div>
+    </div>
+    <div id="soilBase"></div>
+    <div id="crop">
+      <svg viewBox="-70 -160 140 175" width="140" height="175">
+        <g class="croots"><path d="M0,10 C-5,16 -9,20 -12,26 M0,10 C4,17 8,21 10,26 M0,12 L0,28"/></g>
+        <g id="cs1">
+          <path class="stalk" d="M0,12 C0,-12 0,-44 0,-72"/>
+          <path class="lf sagL" d="M0,-16 C-11,-19 -24,-12 -31,-1 C-18,2 -6,-5 0,-16 Z"/>
+          <path class="lf2" d="M0,-30 C12,-36 27,-33 37,-21 C24,-16 8,-21 0,-30 Z"/>
+          <path class="lf" d="M0,-44 C-13,-49 -28,-44 -37,-32 C-24,-28 -8,-34 0,-44 Z"/>
+          <path class="lf2" d="M0,-58 C9,-64 21,-64 29,-56 C19,-50 7,-52 0,-58 Z"/>
+        </g>
+        <g id="cs2" style="display:none">
+          <path class="stalk" d="M0,12 C0,-20 0,-70 0,-104"/>
+          <path class="lf sagL" d="M0,-20 C-13,-24 -29,-16 -38,-2 C-22,2 -7,-7 0,-20 Z"/>
+          <path class="lf2" d="M0,-38 C14,-45 32,-41 44,-27 C29,-21 10,-27 0,-38 Z"/>
+          <path class="lf" d="M0,-56 C-15,-62 -33,-56 -44,-42 C-28,-37 -10,-44 0,-56 Z"/>
+          <path class="lf2" d="M0,-74 C12,-81 28,-79 38,-68 C26,-61 9,-65 0,-74 Z"/>
+          <path class="lf" d="M0,-90 C-10,-96 -23,-96 -31,-88 C-21,-82 -8,-84 0,-90 Z"/>
+        </g>
+        <g id="cs3" style="display:none">
+          <path class="stalk" d="M0,12 C0,-30 0,-100 0,-136"/>
+          <path class="tas" d="M0,-136 L0,-148 M0,-140 L-8,-152 M0,-140 L8,-152"/>
+          <path class="lf sagL" d="M0,-24 C-14,-28 -32,-19 -42,-3 C-24,2 -8,-9 0,-24 Z"/>
+          <path class="lf2" d="M0,-44 C15,-52 35,-47 48,-31 C32,-24 11,-31 0,-44 Z"/>
+          <path class="lf" d="M0,-66 C-16,-73 -36,-66 -48,-50 C-31,-44 -11,-52 0,-66 Z"/>
+          <path class="lf2" d="M0,-88 C13,-96 31,-93 42,-81 C28,-73 10,-78 0,-88 Z"/>
+          <path class="lf" d="M0,-108 C-11,-115 -26,-114 -35,-105 C-24,-98 -9,-101 0,-108 Z"/>
+          <ellipse class="ear" cx="-13" cy="-58" rx="8" ry="17" transform="rotate(14 -13 -58)"/>
+          <ellipse class="ear" cx="14" cy="-76" rx="7" ry="15" transform="rotate(-13 14 -76)"/>
+        </g>
+        <g id="wmark"><path d="M-8,-34 L3,-29 L-5,-24" stroke="#C62828" stroke-width="4.5" fill="none" stroke-linecap="round"/></g>
+      </svg>
+    </div>
+    <div id="weeds"></div>
+    <div id="pile"><div id="pileTufts"></div><div id="pileCt"></div></div>
+    <div id="rain"></div>
+    <div id="plyr"></div>
+  </div>
+
+  <header id="hdr">
+    <div class="title"><span>🌿</span><span>Arrache !</span></div>
+    <div class="spacer"></div>
+    <button class="rbtn" id="replayBtn" aria-label="rejouer">↻</button>
+  </header>
+
+  <div id="hud">
+    <div id="chip">📅 <span id="chipD">J15</span></div>
+    <div id="ybox"><span class="hudIco">🌾</span><div id="ybar"><div id="yfill"></div></div></div>
+  </div>
+
+  <div id="veil"></div>
+  <div id="flash"></div>
+
+  <div id="ringWrap">
+    <svg width="84" height="84" viewBox="0 0 84 84">
+      <circle cx="42" cy="42" r="32" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="6"/>
+      <circle id="ringArc" cx="42" cy="42" r="32" fill="none" stroke="#fff" stroke-width="6"
+        stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201"
+        transform="rotate(-90 42 42)"/>
+    </svg>
+    <span class="drop">💧</span>
+  </div>
+
+  <div id="ghost"><div class="gring"></div><span>👆</span></div>
+  <div id="toast"></div>
+
+  <div id="inter" class="ovl">
+    <div class="icard">
+      <div class="ical">📅</div>
+      <div id="interJ">J30</div>
+      <div id="dots"></div>
+      <div class="isub" id="interSub">Tous les 15 jours</div>
+    </div>
+  </div>
+
+  <div id="end" class="ovl">
+    <div class="ecard">
+      <div id="stars"><i>★</i><i>★</i><i>★</i></div>
+      <div id="sackRow"></div>
+      <div id="sackLbl"></div>
+      <div id="lesson">
+        <div class="dpanel" id="dA">
+          <div class="dsoil"></div>
+          <div class="dw"></div>
+          <svg class="mach" width="48" height="20" viewBox="0 0 48 20">
+            <path d="M0,8 L11,6 L13,13 L2,14 Z" fill="#6D4C41"/>
+            <path d="M13,5 C30,1 43,5 47,10 C39,16 24,16 14,13 Z" fill="#B0BEC5"/>
+          </svg>
+          <div class="no">🚫</div>
+          <div class="plbl">Couper ✗</div>
+        </div>
+        <div class="dpanel" id="dB">
+          <div class="dsoil"></div>
+          <div class="dw"></div>
+          <div class="bhand">👆</div>
+          <div class="ok">✅</div>
+          <div class="plbl">Arracher ✓</div>
+        </div>
+      </div>
+      <div id="phrase">« Couper ne suffit pas,<br>il faut arracher ! »</div>
+      <button id="again">↻ Rejouer</button>
+      <div id="best"></div>
+    </div>
+  </div>
+ </div>
+</div>
+
+<script>
+'use strict';
+/* ================= helpers ================= */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const stage=$('stage'), shaker=$('shaker');
+
+/* ================= scaling ================= */
+let scl=1;
+function fit(){
+  scl=Math.min(window.innerWidth/360, window.innerHeight/640);
+  stage.style.transform='scale('+scl+')';
+  stage.style.position='absolute';
+  stage.style.left=((window.innerWidth-360*scl)/2)+'px';
+  stage.style.top=((window.innerHeight-640*scl)/2)+'px';
+}
+window.addEventListener('resize',fit); fit();
+function toStage(e){
+  const r=stage.getBoundingClientRect();
+  return {x:(e.clientX-r.left)/scl, y:(e.clientY-r.top)/scl};
+}
+
+/* ================= audio (WebAudio only, lazy) ================= */
+let AC=null, master=null, rainG=null, rainSrc=null, creakO=null, creakG=null;
+function ensureAC(){
+  if(!AC){
+    try{
+      AC=new (window.AudioContext||window.webkitAudioContext)();
+      master=AC.createGain(); master.gain.value=.55; master.connect(AC.destination);
+    }catch(e){ AC=null; }
+  }
+  if(AC && AC.state==='suspended') AC.resume();
+}
+function tone(f,dur,type,vol,glide,when){
+  if(!AC)return;
+  const t=AC.currentTime+(when||0), o=AC.createOscillator(), g=AC.createGain();
+  o.type=type||'sine'; o.frequency.setValueAtTime(f,t);
+  if(glide) o.frequency.exponentialRampToValueAtTime(glide,t+dur);
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(vol||.18,t+.008);
+  g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+.05);
+}
+let nBuf=null;
+function noiseBuffer(){
+  if(nBuf||!AC)return nBuf;
+  const len=AC.sampleRate*0.6, b=AC.createBuffer(1,len,AC.sampleRate), d=b.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+  nBuf=b; return b;
+}
+function noiseHit(dur,f,q,vol,type,when){
+  if(!AC)return;
+  const t=AC.currentTime+(when||0), s=AC.createBufferSource(), fl=AC.createBiquadFilter(), g=AC.createGain();
+  s.buffer=noiseBuffer(); fl.type=type||'bandpass'; fl.frequency.value=f; fl.Q.value=q||1;
+  g.gain.setValueAtTime(vol||.2,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  s.connect(fl); fl.connect(g); g.connect(master); s.start(t); s.stop(t+dur+.05);
+}
+const NOTES=[392,440,523,587,659,784,880];
+function pluck(f,vol,when){ tone(f,.45,'triangle',vol||.15,null,when); tone(f*2,.2,'sine',(vol||.15)*.4,null,when); }
+const sSchick=()=>noiseHit(.07,2600,1.4,.22);
+function sPop(combo){
+  tone(150,.1,'sine',.3,430);
+  noiseHit(.06,650,.8,.18,'lowpass');
+  pluck(NOTES[Math.min(combo,NOTES.length-1)],.16,.04);
+}
+const sRegrow=()=>tone(105,.4,'sawtooth',.06,330);
+const sSnapback=()=>tone(230,.09,'sine',.07,150);
+const sWarn=()=>tone(660,.09,'triangle',.09);
+function sBurst(){ for(let i=0;i<4;i++)noiseHit(.05,1900-i*380,1.5,.14,'bandpass',i*.05); }
+function sTick(){ tone(860,.05,'sine',.11); noiseHit(.02,1700,1,.06); }
+const sBuzz=()=>tone(85,.24,'square',.13);
+function sWound(){ sBuzz(); noiseHit(.3,900,.7,.1,'bandpass'); }
+function sChirp(){ pluck(523,.14); pluck(659,.14,.1); }
+function sFanfare(){ [523,659,784,1046].forEach((f,i)=>pluck(f,.17,i*.13)); }
+function startRainSnd(){
+  if(!AC||rainSrc)return;
+  rainSrc=AC.createBufferSource(); rainSrc.buffer=noiseBuffer(); rainSrc.loop=true;
+  const fl=AC.createBiquadFilter(); fl.type='lowpass'; fl.frequency.value=850;
+  rainG=AC.createGain(); rainG.gain.setValueAtTime(0,AC.currentTime);
+  rainG.gain.linearRampToValueAtTime(.055,AC.currentTime+1);
+  rainSrc.connect(fl); fl.connect(rainG); rainG.connect(master); rainSrc.start();
+}
+function stopRainSnd(){
+  if(!AC||!rainSrc)return;
+  const s=rainSrc, g=rainG; rainSrc=null; rainG=null;
+  g.gain.linearRampToValueAtTime(0,AC.currentTime+.8);
+  setTimeout(()=>{try{s.stop();}catch(e){}},900);
+}
+function startCreak(){
+  if(!AC||creakO)return;
+  creakO=AC.createOscillator(); creakO.type='sawtooth'; creakO.frequency.value=60;
+  const fl=AC.createBiquadFilter(); fl.type='lowpass'; fl.frequency.value=320;
+  creakG=AC.createGain(); creakG.gain.value=.05;
+  creakO.connect(fl); fl.connect(creakG); creakG.connect(master); creakO.start();
+}
+function setCreak(p){ if(creakO)creakO.frequency.value=60+p*190; }
+function stopCreak(){
+  if(!creakO)return;
+  try{creakG.gain.linearRampToValueAtTime(0,AC.currentTime+.05);}catch(e){}
+  const o=creakO; creakO=null; creakG=null;
+  setTimeout(()=>{try{o.stop();}catch(e){}},120);
+}
+
+/* ================= art strings ================= */
+const WEED_SVGS=[
+`<svg viewBox="-30 -85 60 125" width="60" height="125">
+ <g class="wroot"><path d="M0,1 C-3,10 -8,16 -10,25 M0,1 C3,9 7,15 8,23 M0,1 C-1,12 1,20 0,29 M0,1 C5,8 4,18 8,26"/></g>
+ <g class="wflower"><circle cx="-17" cy="-56" r="5"/><circle cx="1" cy="-68" r="6"/><circle cx="17" cy="-52" r="5"/></g>
+ <g class="wtop">
+  <path class="g1" d="M0,2 C-6,-18 -17,-34 -23,-52"/>
+  <path class="g2" d="M0,2 C-2,-22 -5,-44 -1,-66"/>
+  <path class="g1" d="M0,2 C4,-20 13,-36 21,-50"/>
+  <path class="g3" d="M0,2 C8,-14 18,-24 26,-31"/>
+  <path class="g3" d="M0,2 C-8,-10 -19,-18 -26,-24"/>
+ </g>
+ <g class="wstump"><path d="M-4,2 L-2,-9 L2,-8 L4,2 Z"/></g>
+</svg>`,
+`<svg viewBox="-30 -85 60 125" width="60" height="125">
+ <g class="wroot"><path class="tap" d="M-3,0 L3,0 L1.5,20 L0,30 L-1.5,20 Z"/><path d="M-1,10 C-6,13 -9,17 -12,19 M1,14 C6,16 9,20 11,22"/></g>
+ <g class="wflower"><circle cx="0" cy="-70" r="7"/><circle cx="-9" cy="-63" r="4.5"/><circle cx="9" cy="-63" r="4.5"/></g>
+ <g class="wtop">
+  <path class="g2" style="stroke-width:4" d="M0,2 C1,-20 -1,-42 0,-62"/>
+  <path class="lfw" d="M0,-18 C-9,-22 -21,-19 -26,-9 C-16,-4 -5,-9 0,-18 Z"/>
+  <path class="lfw2" d="M0,-30 C10,-35 22,-31 27,-21 C17,-16 5,-21 0,-30 Z"/>
+  <path class="lfw" d="M0,-44 C-9,-49 -20,-46 -25,-37 C-15,-32 -5,-36 0,-44 Z"/>
+  <path class="lfw2" d="M0,-56 C8,-61 18,-59 22,-51 C14,-46 5,-49 0,-56 Z"/>
+ </g>
+ <g class="wstump"><path d="M-4,2 L-3,-9 L3,-9 L4,2 Z"/></g>
+</svg>`,
+`<svg viewBox="-30 -85 60 125" width="60" height="125">
+ <g class="wroot"><path d="M0,1 C-4,8 -9,12 -12,18 M0,1 C-1,10 -3,17 -3,24 M0,1 C2,9 4,16 4,23 M0,1 C5,7 9,11 12,16"/></g>
+ <g class="wflower"><circle cx="-14" cy="-60" r="5"/><circle cx="12" cy="-64" r="5"/></g>
+ <g class="wtop">
+  <path class="g3" d="M0,2 L-16,-58"/>
+  <path class="g3" d="M0,2 L-6,-66"/>
+  <path class="g3" d="M0,2 L5,-70"/>
+  <path class="g3" d="M0,2 L15,-60"/>
+  <path class="g3" d="M0,2 L24,-44"/>
+  <path class="g3" d="M0,2 L-24,-42"/>
+ </g>
+ <g class="wstump"><path d="M-4,2 L-2,-8 L2,-8 L4,2 Z"/></g>
+</svg>`];
+const TUFT=`<svg width="30" height="26" viewBox="0 0 30 26">
+ <path d="M15,14 C11,8 9,4 8,1 M15,14 C15,8 16,4 17,1 M15,14 C19,9 21,6 23,2" stroke="#EDE0B8" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+ <path d="M15,14 C8,17 4,21 2,24 M15,14 C14,18 13,22 13,25 M15,14 C20,17 24,20 27,23 M15,14 C17,18 19,22 21,25" stroke="#D7CCA1" stroke-width="3" fill="none" stroke-linecap="round"/>
+</svg>`;
+const SACK=`<svg width="40" height="48" viewBox="0 0 40 48">
+ <path d="M13,8 C10,3 30,3 27,8 L29,12 C38,18 38,38 33,43 C26,48 14,48 7,43 C2,38 2,18 11,12 Z" fill="#B08968" stroke="#8D6E63" stroke-width="2"/>
+ <path d="M11,12 L29,12" stroke="#8D6E63" stroke-width="2"/>
+ <path d="M14,9 C16,6 24,6 26,9" fill="none" stroke="#6D4C41" stroke-width="2.5"/>
+ <path d="M14,24 L20,20 L26,24 L20,28 Z" fill="#FBC02D" opacity=".85"/>
+ <path d="M20,28 L20,36" stroke="#FBC02D" stroke-width="3" opacity=".85"/>
+</svg>`;
+
+/* ================= config (numbers from the concept matrix) =================
+   - 3 weeding passes stamped J15 / J30 / J45  -> "Tous les 15 jours"
+   - cut regrows ~2.5s later, 28% bigger       -> "Couper ne suffit pas"
+   - hold-to-uproot 0.75s dry, 0.35s wet       -> "Désherber après la pluie"
+   - flowering weed bursts -> 3 new weeds      -> never let weeds seed
+   - yield paid in 0-6 sacks                   -> "-3 à 6 sacs" maïs consequence */
+const PASS=[
+ {label:'J15', dur:20, spawnEvery:2.4, max:8,  flower:false, flDur:99, rain:null,   init:3},
+ {label:'J30', dur:20, spawnEvery:1.7, max:12, flower:true,  flDur:5,  rain:[6,13], init:0},
+ {label:'J45', dur:20, spawnEvery:1.25,max:14, flower:true,  flDur:4,  rain:[8,14], init:0}
+];
+const CROP_X=180, CROP_Y=478, CROP_H=[75,108,140];
+const GROW_RATE=.03, REGROW_DELAY=2.5, REGROW_MULT=1.28, SCALE_MAX=1.8;
+const HOLD_DRY=.75, HOLD_WET_CUT=.42, FLOWER_S=.85;
+const TAP_MAX_T=.19, TAP_MAX_D=12;
+/* gesture forgiveness: generous drift budget for jittery digitizers, drift is
+   ignored once the pull is under way, and dragging UP adds pull progress so
+   the instinctive yank gesture works instead of cancelling */
+const CANCEL_D=30, DRIFT_FREE_P=.3, PULL_GAIN=1/140; // 1px up = 1/140s of hold credit
+/* per-pass uproot value: pass 3 (hardest) earns the most, so the cap
+   can't be saturated before the final pass */
+const UPROOT_PTS=[1.6,2.2,3.0];
+
+/* ================= state ================= */
+let state='attract';      // attract | pass | inter | end
+let runId=0;
+let passIdx=0, passT=0, moisture=0, hadRain=false, rainOn=false, cloudMoved=false;
+let spawnTimer=1, yieldPts=0, lastBarW=-1;
+let combo=0, cutsSinceUproot=0, woundCd=0, woundCount=0;
+let weeds=[], deadList=[], pileN=0;
+let hold=null;            // {weed,t0,x0,y0,moved,pull}
+let toastUntil=0;
+let taughtCut=false, taughtOver=false, taughtWound=false, hintUntil=0;
+let attrT=0, demoWeed=null, demoSpawnAt=-1;
+let rainDemoW=null, rainDemoT=0;   // ghost demo pull when rain starts
+let interT=0, interStaged=false;
+let shakeM=0, shakeOn=false;
+let tNow=0;
+const weedsLayer=$('weeds'), ringWrap=$('ringWrap'), ringArc=$('ringArc'),
+      ghost=$('ghost'), toastEl=$('toast'), chipD=$('chipD'), chip=$('chip'),
+      yfill=$('yfill'), crop=$('crop'), sun=$('sun'), cloud=$('cloud'),
+      pileTufts=$('pileTufts'), pileCt=$('pileCt'), veil=$('veil'), flash=$('flash');
+
+/* rain drops DOM */
+(function(){
+  const r=$('rain');
+  for(let i=0;i<16;i++){
+    const s=document.createElement('span');
+    s.style.left=rnd(0,356)+'px';
+    s.style.animationDuration=rnd(.5,.85)+'s';
+    s.style.animationDelay=(-rnd(0,1))+'s';
+    r.appendChild(s);
+  }
+})();
+
+/* ================= particles ================= */
+const parts=[];
+(function(){
+  const layer=$('plyr');
+  for(let i=0;i<26;i++){
+    const el=document.createElement('div'); el.className='p'; layer.appendChild(el);
+    parts.push({el,on:false,t:0,life:1,x:0,y:0,vx:0,vy:0,g:0,mode:0,tx:0,ty:0});
+  }
+})();
+function spawnP(x,y,vx,vy,g,life,color,r){
+  for(const p of parts){ if(p.on)continue;
+    p.on=true;p.mode=0;p.t=0;p.x=x;p.y=y;p.vx=vx;p.vy=vy;p.g=g;p.life=life;
+    p.el.style.background=color;p.el.style.width=p.el.style.height=r+'px';
+    return;
+  }
+}
+function spawnLerp(x,y,tx,ty,life,color,r){
+  for(const p of parts){ if(p.on)continue;
+    p.on=true;p.mode=1;p.t=0;p.x=x;p.y=y;p.tx=tx;p.ty=ty;p.life=life;
+    p.el.style.background=color;p.el.style.width=p.el.style.height=r+'px';
+    return;
+  }
+}
+function crumbs(x,y,n,mix){
+  const cols=mix?['#5D4037','#8D6E63','#AED581']:['#5D4037','#8D6E63','#795548'];
+  for(let i=0;i<n;i++)
+    spawnP(x+rnd(-8,8),y+rnd(-4,4),rnd(-70,70),rnd(-150,-40),380,rnd(.45,.7),
+      cols[(Math.random()*cols.length)|0],rnd(4,7));
+}
+function seeds(x,y){
+  for(let i=0;i<7;i++)
+    spawnP(x+rnd(-6,6),y,rnd(-90,90),rnd(-130,-30),240,rnd(.5,.8),'#FFD54F',5);
+}
+function updateParts(dt){
+  for(const p of parts){
+    if(!p.on)continue;
+    p.t+=dt;
+    if(p.t>=p.life){p.on=false;p.el.style.opacity=0;continue;}
+    const k=p.t/p.life;
+    if(p.mode===1){
+      p.x+= (p.tx-p.x)*Math.min(1,dt*5.5);
+      p.y+= (p.ty-p.y)*Math.min(1,dt*5.5) - Math.sin(k*Math.PI)*36*dt;
+    }else{
+      p.vy+=p.g*dt; p.x+=p.vx*dt; p.y+=p.vy*dt;
+    }
+    p.el.style.opacity=(1-k).toFixed(2);
+    p.el.style.transform='translate3d('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+'px,0)';
+  }
+}
+function shake(m){ shakeM=Math.max(shakeM,m); }
+
+/* ================= toast ================= */
+function toast(msg,dur){
+  toastEl.textContent=msg;
+  toastEl.classList.add('show');
+  toastUntil=tNow+Math.min(dur||1.6,1.8);   // compact notices: auto-fade <=1.8s
+}
+function clearToast(){ toastUntil=0; toastEl.classList.remove('show'); }
+
+/* ================= weeds ================= */
+function applyW(w,rot,sy){
+  w.el.style.transform='scale('+w.s.toFixed(3)+')'+
+    (rot?' rotate('+rot.toFixed(1)+'deg)':'')+
+    (sy&&sy!==1?' scaleY('+sy.toFixed(3)+')':'');
+}
+function makeWeed(x,y,s,type){
+  const el=document.createElement('div');
+  el.className='weed';
+  el.innerHTML=WEED_SVGS[type];
+  el.style.left=(x-30)+'px'; el.style.top=(y-85)+'px';
+  el.style.zIndex=Math.round(y);
+  const w={x,y,s,type,el,state:'live',regrowAt:0,fl:0,flPing:0,nextSteal:0,
+    tiltDir:Math.random()<.5?-1:1,lastS:0};
+  applyW(w);
+  weedsLayer.appendChild(el);
+  weeds.push(w);
+  return w;
+}
+function spawnWeed(sc,nx,ny){
+  const cfg=PASS[passIdx];
+  if(state==='pass' && weeds.length>=cfg.max+2)return null;
+  for(let i=0;i<14;i++){
+    const x=(nx!=null)?clamp(nx+rnd(-70,70),26,334):rnd(26,334);
+    const y=(ny!=null)?clamp(ny+rnd(-40,40),402,576):rnd(402,576);
+    const dx=x-CROP_X, dy=y-CROP_Y;
+    if(dx*dx+dy*dy<72*72 && i<12)continue;
+    let ok=true;
+    if(i<10)for(const o of weeds){
+      const ox=x-o.x, oy=y-o.y;
+      if(ox*ox+oy*oy<30*30){ok=false;break;}
+    }
+    if(!ok)continue;
+    return makeWeed(x,y,sc,(Math.random()*3)|0);
+  }
+  return null;
+}
+function cutWeed(w){
+  if(w.state!=='live')return;
+  w.state='cut';
+  w.regrowAt=tNow+REGROW_DELAY;
+  w.fl=-1.5; w.flPing=0; w.el.classList.remove('flowering');
+  w.el.classList.add('cut');
+  sSchick();
+  crumbs(w.x,w.y-30*w.s,3);
+  combo=0; cutsSinceUproot++;
+  if(!taughtCut){ taughtCut=true; toast('Coupé... ça repousse ! 🌱',2.2); }
+  if(cutsSinceUproot%3===0){    // re-fires at 3, 6, 9... so a stuck player keeps getting the demo
+    hintUntil=tNow+4.5;
+    showGhostAt(w.x,w.y-30*w.s);
+    toast('Appuyer et maintenir ✋',2.4);
+  }
+}
+function regrowWeed(w){
+  w.state='live';
+  w.s=Math.min(SCALE_MAX,w.s*REGROW_MULT);
+  w.el.classList.remove('cut');
+  w.el.classList.add('regrow');
+  w.regrowAt=tNow; // reuse as anim cleanup marker
+  deadList.push({el:w.el,at:tNow+.6,cls:'regrow'});
+  applyW(w);
+  sRegrow();
+}
+function uprootWeed(w,demo){
+  const i=weeds.indexOf(w);
+  if(i>=0)weeds.splice(i,1);
+  w.state='gone';
+  w.el.classList.remove('cut','flowering');
+  w.el.classList.add('pop');
+  w.el.style.zIndex=900;
+  crumbs(w.x,w.y,7,true);
+  deadList.push({el:w.el,at:tNow+.9,remove:true});
+  if(!demo){
+    addToPile();   // the pile is the player's trophy — demo pulls don't count
+    sPop(combo); combo++; cutsSinceUproot=0;
+    if(hintUntil>tNow){hintUntil=0;hideGhost();}
+    if(state==='pass')yieldPts=Math.min(100,yieldPts+UPROOT_PTS[passIdx]);
+    if(navigator.vibrate)try{navigator.vibrate(25);}catch(e){}
+  }
+}
+function addToPile(){
+  pileN++;
+  if(pileN<=5){
+    // at most 5 tidy tufts laid side by side, roots to the sun
+    const d=document.createElement('div');
+    d.innerHTML=TUFT;
+    const s=d.firstChild;
+    s.style.left=((pileN-1)*8)+'px';
+    s.style.top='30px';
+    s.style.transform='rotate('+((pileN-3)*5)+'deg)';
+    pileTufts.appendChild(s);
+  }
+  if(pileN>5){
+    // beyond 5, a count chip grows instead of the tangle
+    pileCt.style.display='block';
+    pileCt.textContent='×'+pileN;
+    pileCt.classList.remove('pop'); void pileCt.offsetWidth; pileCt.classList.add('pop');
+  }
+}
+function burstWeed(w){
+  w.fl=-4;
+  w.el.classList.remove('flowering');
+  seeds(w.x,w.y-72*w.s);
+  sBurst(); shake(4);
+  const n=Math.min(3,16-weeds.length);
+  for(let i=0;i<n;i++)spawnWeed(.3,w.x,w.y);
+}
+
+/* ================= ring / ghost ================= */
+function showRing(x,y,p){
+  ringWrap.style.display='block';
+  ringWrap.style.left=(x-42)+'px';
+  ringWrap.style.top=(y-42)+'px';
+  ringArc.style.strokeDashoffset=(201*(1-clamp(p,0,1))).toFixed(1);
+}
+function hideRing(){ ringWrap.style.display='none'; }
+function showGhostAt(x,y){
+  ghost.style.display='block';
+  ghost.style.left=(x-28)+'px';
+  ghost.style.top=(y-24)+'px';
+}
+function hideGhost(){ ghost.style.display='none'; ghost.classList.remove('press'); }
+
+/* ================= crop ================= */
+function setStage(i){
+  $('cs1').style.display=i===0?'':'none';
+  $('cs2').style.display=i===1?'':'none';
+  $('cs3').style.display=i===2?'':'none';
+  crop.classList.remove('grow'); void crop.offsetWidth;
+  crop.classList.add('grow');
+}
+function cropStress(on){
+  crop.classList.toggle('stressed',on);
+  veil.classList.toggle('on',on);
+}
+function wound(){
+  if(tNow<woundCd)return;
+  woundCd=tNow+1.2; woundCount++;
+  yieldPts=Math.max(0,yieldPts-4);
+  combo=0;
+  crop.classList.add('wounded');
+  flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+  sWound(); shake(3);
+  if(!taughtWound){ taughtWound=true; toast('Ne pas blesser la plante ! 🚫',2.2); }
+}
+
+/* ================= rain / moisture ================= */
+function toggleRain(on){
+  rainOn=on;
+  stage.classList.toggle('raining',on);
+  if(on){
+    hadRain=true;
+    startRainSnd();
+    toast('Après la pluie, ça s’arrache mieux ! 💧',2.4);
+    startRainDemo();
+  }else stopRainSnd();
+}
+function holdDur(){ return Math.max(.35, HOLD_DRY - HOLD_WET_CUT*moisture); }
+function holdProgress(){
+  return hold?(tNow-hold.t0+hold.pull*PULL_GAIN)/holdDur():0;
+}
+/* nonverbal causality for "weed after rain": when rain starts, the ghost hand
+   does one quick demo pull so the player SEES the visibly faster wet ring */
+function startRainDemo(){
+  if(state!=='pass')return;
+  let best=null,bd=1e9;
+  for(const w of weeds){
+    if(w.state!=='live')continue;
+    if(hold&&hold.weed===w)continue;
+    const dx=w.x-180, dy=w.y-489, d=dx*dx+dy*dy;
+    if(d<bd){bd=d;best=w;}
+  }
+  if(!best)return;
+  rainDemoW=best; rainDemoT=0;
+  hintUntil=0;   // rain demo takes over the ghost hand
+}
+
+/* ================= flow ================= */
+function startPass(i){
+  passIdx=i; passT=0; moisture=0; hadRain=false; cloudMoved=false;
+  rainDemoW=null;
+  if(rainOn)toggleRain(false);
+  stage.classList.remove('wet');
+  cloud.style.left='250px';
+  spawnTimer=1.0;
+  chipD.textContent=PASS[i].label;
+  chip.classList.remove('stamp'); void chip.offsetWidth; chip.classList.add('stamp');
+  setStage(i);
+  let guard=0;
+  while(weeds.length<PASS[i].init&&guard++<12)spawnWeed(rnd(.5,.62));
+  state='pass';
+}
+function beginGame(){
+  hideGhost(); hideRing();
+  demoWeed=null;
+  for(const w of weeds)if(w.state!=='gone')applyW(w);
+  startPass(0);
+}
+function interstitial(next){
+  cancelHold();
+  if(rainOn)toggleRain(false);
+  cropStress(false);
+  hideGhost(); hideRing(); hintUntil=0; rainDemoW=null;
+  clearToast();
+  state='inter'; interT=0; interStaged=false;
+  $('interJ').textContent=PASS[next].label;
+  $('interSub').textContent='Tous les 15 jours';
+  const dots=$('dots'); dots.innerHTML='';
+  for(let i=0;i<15;i++){
+    const d=document.createElement('i');
+    d.style.animationDelay=(0.15+i*0.09)+'s';
+    dots.appendChild(d);
+  }
+  // weeds keep growing while you wait 15 days
+  for(const w of weeds){ w.s=Math.min(SCALE_MAX,w.s+.16); applyW(w); }
+  const rid=runId;
+  for(let i=0;i<5;i++)setTimeout(()=>{ if(rid===runId&&state==='inter')sTick(); },200+i*270);
+  $('inter').classList.add('show');
+}
+function nextPass(){
+  $('inter').classList.remove('show');
+  startPass(passIdx+1);
+}
+function endGame(){
+  cancelHold();
+  if(rainOn)toggleRain(false);
+  cropStress(false);
+  stage.classList.remove('wet');
+  cloud.style.left='250px';
+  sun.style.transform='';
+  hideGhost(); hideRing(); hintUntil=0; rainDemoW=null;
+  clearToast();
+  state='end';
+  stage.classList.add('ended');   // fade the field out so nothing overlaps the card
+  const sacks=clamp(Math.round(yieldPts*6/100),0,6);
+  // 0 sacks = 0 stars; the end card's "Arracher ✓" panel re-teaches the gesture
+  const stars=sacks>=6?3:(sacks>=3?2:(sacks>=1?1:0));
+  // stars
+  const starEls=$('stars').children;
+  for(let i=0;i<3;i++)starEls[i].className='';
+  const rid=runId;
+  for(let i=0;i<stars;i++)
+    setTimeout(()=>{ if(rid===runId&&state==='end'){starEls[i].className='on';sChirp();} },500+i*380);
+  // sacks : earned ones pop in, missing ones are pale ghosts (the -3 à -6 sacs lost)
+  const row=$('sackRow'); row.innerHTML='';
+  for(let i=0;i<6;i++){
+    const d=document.createElement('div');
+    d.className='sk'+(i<sacks?'':' ghostSk');
+    d.innerHTML=SACK;
+    row.appendChild(d);
+    if(i<sacks)setTimeout(()=>{ if(rid===runId&&state==='end'){d.classList.add('in');pluck(330+i*60,.15);} },300+i*170);
+  }
+  $('sackLbl').textContent=sacks+(sacks>1?' sacs':' sac')+' 🌾';
+  // best (fails soft)
+  let bestTxt='';
+  try{
+    const b=Math.max(sacks,parseInt(localStorage.getItem('arrache_best')||'0',10));
+    localStorage.setItem('arrache_best',String(b));
+    if(b>0)bestTxt='Record : '+b+(b>1?' sacs':' sac')+' 🏆';
+  }catch(e){}
+  $('best').textContent=bestTxt;
+  sFanfare();
+  $('end').classList.add('show');
+  try{window.parent.postMessage({type:'game-done',game:'desherber_tot',stars:stars},'*');}catch(e){}
+}
+function resetGame(){
+  runId++;
+  cancelHold();
+  if(rainOn)toggleRain(false);
+  for(const w of weeds)w.el.remove();
+  weeds=[];
+  for(const d of deadList)if(d.remove)d.el.remove();
+  deadList=[];
+  for(const p of parts){p.on=false;p.el.style.opacity=0;}
+  pileTufts.innerHTML=''; pileCt.style.display='none'; pileN=0;
+  yieldPts=0; lastBarW=-1; combo=0; cutsSinceUproot=0; woundCount=0; woundCd=0;
+  crop.classList.remove('wounded','stressed');
+  veil.classList.remove('on');
+  cropStress(false);
+  hideGhost(); hideRing();
+  hintUntil=0; clearToast();
+  stage.classList.remove('ended');
+  $('inter').classList.remove('show');
+  $('end').classList.remove('show');
+  startPass(0);
+}
+
+/* ================= input ================= */
+let activeId=null;
+function cancelHold(wob){
+  if(!hold)return;
+  const w=hold.weed;
+  hold=null;
+  stopCreak(); hideRing();
+  if(w&&w.state!=='gone'){
+    applyW(w);
+    if(wob){
+      w.el.classList.remove('wob'); void w.el.offsetWidth; w.el.classList.add('wob');
+      deadList.push({el:w.el,at:tNow+.4,cls:'wob'});
+      sSnapback();
+    }
+  }
+}
+function findWeed(px,py){
+  let best=null,bd=1e9;
+  for(const w of weeds){
+    if(w.state==='gone')continue;
+    const cy=w.y-(w.state==='cut'?6:38*w.s);
+    const dx=px-w.x, dy=py-cy;
+    const d=dx*dx+dy*dy;
+    const r=46+14*w.s;
+    if(d<r*r&&d<bd){bd=d;best=w;}
+  }
+  return best;
+}
+function onDown(e){
+  if(e.target.closest('button'))return;
+  ensureAC();
+  if(activeId!==null)return;      // first touch wins
+  if(state==='attract'){ beginGame(); }
+  if(state!=='pass')return;
+  const pt=toStage(e);
+  activeId=e.pointerId;
+  try{stage.setPointerCapture(e.pointerId);}catch(err){} // mouse: get pointerup even outside the window
+  const w=findWeed(pt.x,pt.y);
+  if(w){
+    hold={weed:w,t0:tNow,x0:pt.x,y0:pt.y,moved:0,pull:0};
+    startCreak();
+  }else{
+    const dx=pt.x-CROP_X;
+    const ch=CROP_H[passIdx];
+    if(Math.abs(dx)<30 && pt.y>CROP_Y-ch-8 && pt.y<CROP_Y+16){
+      wound();
+    }else if(pt.y>390){
+      crumbs(pt.x,pt.y,2);
+    }
+  }
+}
+function onMove(e){
+  if(e.pointerId!==activeId||!hold)return;
+  const pt=toStage(e);
+  const dx=pt.x-hold.x0, dy=pt.y-hold.y0;
+  hold.moved=Math.max(hold.moved,Math.hypot(dx,dy));
+  if(dy<0)hold.pull=Math.max(hold.pull,-dy);   // dragging UP yanks the weed out
+  const drift=Math.hypot(dx,Math.max(0,dy));   // only sideways/down counts as drift
+  if(drift>CANCEL_D && holdProgress()<DRIFT_FREE_P){ cancelHold(true); }
+}
+function onUp(e){
+  if(e.pointerId!==activeId)return;
+  activeId=null;
+  if(!hold)return;
+  const held=tNow-hold.t0;
+  const w=hold.weed;
+  if(held<TAP_MAX_T && hold.moved<TAP_MAX_D){
+    hold=null; stopCreak(); hideRing();
+    if(w.state!=='gone')applyW(w);   // clear the hold tilt before the cut anim
+    if(w.state==='live')cutWeed(w);
+  }else if(w.state==='live' && holdProgress()>=1){
+    // a fast yank can finish between frames — honor it instead of snapping back
+    hold=null; stopCreak(); hideRing();
+    uprootWeed(w,false);
+  }else{
+    cancelHold(true);
+  }
+}
+function onCancel(e){
+  if(e.pointerId!==activeId)return;
+  activeId=null;
+  cancelHold(true);
+}
+stage.addEventListener('pointerdown',onDown);
+window.addEventListener('pointermove',onMove);
+window.addEventListener('pointerup',onUp);
+window.addEventListener('pointercancel',onCancel);
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('dragstart',e=>e.preventDefault());
+$('replayBtn').addEventListener('click',()=>{ensureAC();resetGame();});
+$('again').addEventListener('click',()=>{ensureAC();resetGame();});
+
+/* ================= attract demo ================= */
+function attractInit(){
+  for(let k=0;k<3;k++)spawnWeed(rnd(.5,.62));
+  demoWeed=weeds[0]||null;
+  attrT=0; demoSpawnAt=-1;
+}
+function updateAttract(dt){
+  attrT+=dt;
+  if(demoSpawnAt>0 && attrT>=demoSpawnAt){
+    demoSpawnAt=-1;
+    demoWeed=spawnWeed(.55)||weeds[0]||null;
+  }
+  const w=demoWeed;
+  if(!w||w.state==='gone'){
+    if(attrT>3.6){attrT=0;demoWeed=weeds[0]||null;}
+    return;
+  }
+  const hx=w.x+6, hy=w.y-30*w.s;
+  if(attrT<0.6){
+    showGhostAt(hx,hy); ghost.classList.remove('press');
+    hideRing();
+  }else if(attrT<1.5){
+    ghost.classList.add('press');
+    const p=(attrT-0.6)/0.9;
+    showRing(w.x,w.y-38*w.s,p);
+    applyW(w,w.tiltDir*10*p,1+.16*p);
+  }else if(attrT<1.55){
+    ghost.classList.remove('press');
+    hideRing();
+    if(w.state==='live'){
+      uprootWeed(w,true);
+      demoSpawnAt=attrT+0.8;
+    }
+  }else if(attrT>=3.6){
+    attrT=0;
+  }
+}
+
+/* ================= main update ================= */
+let lastT=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-lastT)/1000);
+  lastT=now; tNow+=dt;
+
+  // dead / anim cleanup
+  for(let i=deadList.length-1;i>=0;i--){
+    const d=deadList[i];
+    if(tNow>=d.at){
+      if(d.remove)d.el.remove();
+      else if(d.cls)d.el.classList.remove(d.cls);
+      deadList.splice(i,1);
+    }
+  }
+  // toast
+  if(toastUntil&&tNow>toastUntil){toastUntil=0;toastEl.classList.remove('show');}
+  // shake
+  if(shakeM>0.25){
+    shakeOn=true;
+    shaker.style.transform='translate('+((Math.random()*2-1)*shakeM).toFixed(1)+'px,'+((Math.random()*2-1)*shakeM).toFixed(1)+'px)';
+    shakeM*=Math.pow(.002,dt);
+  }else if(shakeOn){shakeOn=false;shaker.style.transform='';shakeM=0;}
+
+  if(state==='attract'){ updateAttract(dt); updateParts(dt); requestAnimationFrame(frame); return; }
+
+  if(state==='inter'){
+    interT+=dt;
+    if(!interStaged&&interT>1.2){interStaged=true;setStage(passIdx+1);}
+    if(interT>=2.6)nextPass();
+    updateParts(dt);
+    requestAnimationFrame(frame); return;
+  }
+
+  if(state==='pass'){
+    const cfg=PASS[passIdx];
+    passT+=dt;
+
+    // sun crosses the sky over the pass
+    const st=passT/cfg.dur;
+    sun.style.transform='translate('+(st*230).toFixed(1)+'px,'+(-Math.sin(st*Math.PI)*22).toFixed(1)+'px)';
+
+    // rain window
+    const rw=cfg.rain;
+    if(rw&&!cloudMoved&&passT>rw[0]-2){cloudMoved=true;cloud.style.left='26px';}
+    const shouldRain=!!(rw&&passT>=rw[0]&&passT<rw[1]);
+    if(shouldRain!==rainOn)toggleRain(shouldRain);
+    if(!shouldRain&&rw&&passT>=rw[1]&&cloudMoved)cloud.style.left='250px';
+
+    // moisture: rain soaks fast, then soil stays moist
+    if(rainOn)moisture=Math.min(1,moisture+dt/1.2);
+    else if(hadRain)moisture=Math.max(.45,moisture-dt/10);
+    stage.classList.toggle('wet',moisture>0.3);
+
+    // spawn
+    spawnTimer-=dt;
+    if(spawnTimer<=0&&weeds.length<cfg.max){
+      spawnWeed(rnd(.4,.5));
+      spawnTimer=cfg.spawnEvery*rnd(.8,1.2);
+    }
+
+    // weeds
+    let mass=0, overtopN=0;
+    const cropH=CROP_H[passIdx];
+    for(const w of weeds){
+      if(w.state==='live'){
+        w.s=Math.min(SCALE_MAX,w.s+GROW_RATE*dt);
+        mass+=w.s;
+        if(!hold||hold.weed!==w){
+          if(Math.abs(w.s-w.lastS)>.004){applyW(w);w.lastS=w.s;}
+        }
+        // overtopping steals water + food
+        if(85*w.s>cropH){
+          overtopN++;
+          if(tNow>w.nextSteal){
+            w.nextSteal=tNow+.5;
+            const blue=Math.random()<.5;
+            spawnLerp(CROP_X+rnd(-10,10),CROP_Y-14,w.x,w.y-46*w.s,.8,
+              blue?'#4FC3F7':'#FFB300',7);
+          }
+        }
+        // flowering -> seed burst
+        if(cfg.flower&&w.s>=FLOWER_S){
+          w.fl+=dt;
+          if(w.fl>0){
+            w.el.classList.add('flowering');
+            const fr=w.fl/cfg.flDur;
+            if(fr>.5&&w.flPing<1){w.flPing=1;sWarn();}
+            if(fr>.75&&w.flPing<2){w.flPing=2;sWarn();}
+            if(fr>.92&&w.flPing<3){w.flPing=3;sWarn();}
+            if(w.fl>=cfg.flDur){w.flPing=0;burstWeed(w);}
+          }
+        }else if(w.fl<0)w.fl+=dt;
+      }else if(w.state==='cut'){
+        mass+=w.s*.35;
+        if(tNow>=w.regrowAt)regrowWeed(w);
+      }
+    }
+
+    // yield economy: clean field earns, overtopping drains
+    if(overtopN>0){
+      yieldPts=Math.max(0,yieldPts-2*overtopN*dt);
+      cropStress(true);
+      if(!taughtOver){taughtOver=true;toast('Ne pas laisser dépasser ! ⚠️',2.2);}
+    }else cropStress(false);
+    yieldPts=Math.min(100,yieldPts+1.25*Math.max(0,1-mass/7)*dt);
+    const bw=Math.round(yieldPts);
+    if(bw!==lastBarW){lastBarW=bw;yfill.style.width=bw+'%';}
+
+    // hold progress -> uproot (time held + upward pull both count)
+    if(hold){
+      const w=hold.weed;
+      if(w.state==='gone'){cancelHold();}
+      else{
+        const p=holdProgress();
+        if(p>0.12)showRing(w.x,w.y-38*w.s,p);
+        setCreak(p);
+        applyW(w,w.tiltDir*11*Math.min(p,1),1+.17*Math.min(p,1));
+        if(p>=.55&&!hold.crumbed){hold.crumbed=true;crumbs(w.x,w.y,3);}
+        if(p>=1){
+          const ww=w; cancelHold();
+          uprootWeed(ww,false);
+        }
+      }
+    }
+
+    // rain demo: ghost hand shows one fast wet pull right after rain starts
+    if(rainDemoW){
+      const w=rainDemoW;
+      if(w.state!=='live'){ rainDemoW=null; hideGhost(); hideRing(); }
+      else{
+        rainDemoT+=dt;
+        if(rainDemoT<0.5){
+          showGhostAt(w.x+6,w.y-30*w.s); ghost.classList.remove('press');
+        }else{
+          ghost.classList.add('press');
+          const p=(rainDemoT-0.5)/holdDur();
+          showRing(w.x,w.y-38*w.s,p);
+          applyW(w,w.tiltDir*11*Math.min(p,1),1+.17*Math.min(p,1));
+          if(p>=1){
+            rainDemoW=null;
+            hideGhost(); hideRing();
+            uprootWeed(w,true);
+          }
+        }
+      }
+    }
+
+    // ghost hint expiry
+    if(hintUntil&&tNow>hintUntil){hintUntil=0;hideGhost();}
+    else if(hintUntil)ghost.classList.toggle('press',(tNow%1)>0.5);
+
+    // pass end
+    if(passT>=cfg.dur){
+      if(passIdx<PASS.length-1)interstitial(passIdx+1);
+      else endGame();
+    }
+  }
+
+  updateParts(dt);
+  requestAnimationFrame(frame);
+}
+
+/* ================= end-card demo weeds ================= */
+(function(){
+  document.querySelector('#dA .dw').innerHTML=WEED_SVGS[0];
+  document.querySelector('#dB .dw').innerHTML=WEED_SVGS[0];
+})();
+
+/* ================= boot ================= */
+setStage(0);
+attractInit();
+requestAnimationFrame(frame);
+</script>
